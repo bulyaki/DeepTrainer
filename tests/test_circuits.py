@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-import callmd.circuits as circuits
-from callmd.common import file_sha
+import deeptrainer.circuits as circuits
+from deeptrainer.common import file_sha
 
 
 @dataclass

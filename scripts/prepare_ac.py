@@ -9,8 +9,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from callmd.ac_weights import FORMAT, shapes
-from callmd.common import atomic_json, file_sha, file_signature
+from deeptrainer.ac_weights import FORMAT, shapes
+from deeptrainer.common import atomic_json, file_sha, file_signature
 
 PIN = "0b5e3c4bf77a473cd8c61d32fbd87b28cdbba043fb3b8267f3b8bcfb1d5b9e6b"
 

@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from callmd import dense, models, separation as study
-from callmd.common import digest
-from callmd.inference import forward
+from deeptrainer import dense, models, separation as study
+from deeptrainer.common import digest
+from deeptrainer.inference import forward
 
 
 @pytest.fixture

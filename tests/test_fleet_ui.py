@@ -10,8 +10,8 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QLineEdit
 
-from callmd import fleet, fleet_ui
-from callmd.desktop import style
+from deeptrainer import fleet, fleet_ui
+from deeptrainer.desktop import style
 
 
 def until(condition):
@@ -31,7 +31,7 @@ def ui(tmp_path,monkeypatch):
     monkeypatch.setattr(fleet_ui,"QSettings",lambda *_:profile)
     monkeypatch.setattr(fleet_ui.QSettings,"Status",QSettings.Status,raising=False)
     path = tmp_path/"manifest.json"
-    data = dict(schema="CALLMD.pipeline/1",revision="a"*64,
+    data = dict(schema="DEEPTRAINER.pipeline/1",revision="a"*64,
                 config=dict(family="tiny",vocab=16,layers=2,max_positions=32,width=8),
                 stages=[dict(start=i,stop=i+1,bytes=4096,sha256=str(i)*64) for i in range(2)])
     path.write_text(json.dumps(data))

@@ -9,8 +9,8 @@ import time
 
 import pytest
 
-from callmd import engines
-from callmd.host import ClientHost, Server
+from deeptrainer import engines
+from deeptrainer.host import ClientHost, Server
 
 
 @pytest.fixture

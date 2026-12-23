@@ -4,10 +4,10 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from callmd import interpret_lab as lab
-from callmd.common import fixture, tiny
-from callmd.inference import forward
-from callmd.models import write_tiny
+from deeptrainer import interpret_lab as lab
+from deeptrainer.common import fixture, tiny
+from deeptrainer.inference import forward
+from deeptrainer.models import write_tiny
 
 
 @pytest.fixture

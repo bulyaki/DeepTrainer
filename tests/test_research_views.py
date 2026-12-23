@@ -7,7 +7,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 import pytest
 
-from callmd.research_views import catalog, run
+from deeptrainer.research_views import catalog, run
 from tests.test_desktop import job, window
 
 

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd import fleet, models, pipeline, placement
+from deeptrainer import fleet, models, pipeline, placement
 from tests.test_network_host import client
 
 
@@ -151,8 +151,8 @@ def test_measure_choose_and_export_in_dialog(tmp_path,monkeypatch):
     import time
     os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
     from PySide6.QtWidgets import QApplication, QFileDialog
-    from callmd.placement_ui import PlacementDialog
-    from callmd.desktop import style
+    from deeptrainer.placement_ui import PlacementDialog
+    from deeptrainer.desktop import style
     app = QApplication.instance() or QApplication([])
     style(app)
 

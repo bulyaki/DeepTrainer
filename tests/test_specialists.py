@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import torch
 
-from callmd import models, specialists
-from callmd.inference import forward
+from deeptrainer import models, specialists
+from deeptrainer.inference import forward
 
 
 @pytest.fixture

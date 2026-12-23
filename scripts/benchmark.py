@@ -12,9 +12,9 @@ import time
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 
-import callmd.inference
-import callmd.sdk
-from callmd.workspace import Project
+import deeptrainer.inference
+import deeptrainer.sdk
+from deeptrainer.workspace import Project
 
 
 def _parse_runs(raw: str) -> int:
@@ -34,13 +34,13 @@ def _generated_ids(result: object) -> list[int]:
 
 
 def run_benchmark(runs: int) -> dict[str, object]:
-    with tempfile.TemporaryDirectory() as path, callmd.sdk.Client(Project.create(os.path.join(path,"benchmark.callmd"), "Benchmark")) as client:
-        warmup = client.run("infer", copy.deepcopy(callmd.inference.EXAMPLES["infer"]))
+    with tempfile.TemporaryDirectory() as path, deeptrainer.sdk.Client(Project.create(os.path.join(path,"benchmark.deeptrainer"), "Benchmark")) as client:
+        warmup = client.run("infer", copy.deepcopy(deeptrainer.inference.EXAMPLES["infer"]))
         expected = _generated_ids(warmup)
-        input_ids = callmd.inference.EXAMPLES["infer"]["ids"]
+        input_ids = deeptrainer.inference.EXAMPLES["infer"]["ids"]
         timings_ms: list[float] = []
         for idx in range(1, runs + 1):
-            payload = copy.deepcopy(callmd.inference.EXAMPLES["infer"])
+            payload = copy.deepcopy(deeptrainer.inference.EXAMPLES["infer"])
             t0 = time.perf_counter()
             result = client.run("infer", payload)
             timings_ms.append((time.perf_counter() - t0) * 1000.0)
@@ -55,7 +55,7 @@ def run_benchmark(runs: int) -> dict[str, object]:
         "median_ms": statistics.median(timings_ms),
         "environment": {
             "python_version": platform.python_version(),
-            "callmd_sdk_version": callmd.sdk.__version__,
+            "deeptrainer_sdk_version": deeptrainer.sdk.__version__,
             "platform": {"system": platform.system(), "release": platform.release()},
             "hardware": {"machine": platform.machine(), "processor": platform.processor(), "cpu_count": os.cpu_count()},
         },

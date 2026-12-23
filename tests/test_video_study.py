@@ -7,7 +7,7 @@ import subprocess
 import numpy as np
 import pytest
 
-from callmd import jepa,video_study as video
+from deeptrainer import jepa,video_study as video
 
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 
@@ -78,7 +78,7 @@ def test_scrub_and_draw_roi(ctx):
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    from callmd.video_study_ui import Plot
+    from deeptrainer.video_study_ui import Plot
     app=QApplication.instance() or QApplication([])
     plot=Plot()
     plot.resize(975,610)

@@ -4,8 +4,8 @@ import zipfile
 
 import pytest
 
-from callmd import architecture_lab as lab, engines_models, formats
-from callmd.common import tiny
+from deeptrainer import architecture_lab as lab, engines_models, formats
+from deeptrainer.common import tiny
 
 
 @pytest.fixture

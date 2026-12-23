@@ -2,9 +2,9 @@
 from types import SimpleNamespace
 import pytest
 import torch
-from callmd import mechanisms as m
-from callmd.common import tiny
-from callmd.inference import forward
+from deeptrainer import mechanisms as m
+from deeptrainer.common import tiny
+from deeptrainer.inference import forward
 
 
 @pytest.fixture

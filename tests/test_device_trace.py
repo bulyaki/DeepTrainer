@@ -6,9 +6,9 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 from PySide6.QtWidgets import QApplication
-from callmd import device_trace as trace, fleet
-from callmd.device_trace_ui import Plot
-from callmd.worker import Cancelled
+from deeptrainer import device_trace as trace, fleet
+from deeptrainer.device_trace_ui import Plot
+from deeptrainer.worker import Cancelled
 
 
 @pytest.fixture
@@ -128,8 +128,8 @@ def test_sensitive_pairing_remains_on_host_for_service_and_desktop(ctx,monkeypat
     import time
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QWidget
-    from callmd import fleet_ui, models, pipeline, research_controls
-    from callmd.common import file_sha
+    from deeptrainer import fleet_ui, models, pipeline, research_controls
+    from deeptrainer.common import file_sha
     from tests.test_network_host import client
 
     class Studio(QWidget):

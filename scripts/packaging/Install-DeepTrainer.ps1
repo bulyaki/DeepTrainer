@@ -104,7 +104,7 @@ if ($Uninstall) {
 if (Test-Path -LiteralPath $target) { throw 'The application already exists. Choose a different Programs folder.' }
 $payload = Get-Item -LiteralPath $source
 $files = @(Get-Tree $payload)
-$stage = Join-Path $base.FullName ('.callmd-' + [guid]::NewGuid().ToString('N'))
+$stage = Join-Path $base.FullName ('.deeptrainer-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($stage)
 try {
     foreach ($item in $files) {

@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd import plugins
-from callmd.research import Session
-from callmd.sdk import Client
-from callmd.workspace import Project
+from deeptrainer import plugins
+from deeptrainer.research import Session
+from deeptrainer.sdk import Client
+from deeptrainer.workspace import Project
 
 
 SAMPLE = json.loads((Path(__file__).parents[1] / "examples/activation-change.json").read_text())
@@ -17,7 +17,7 @@ CTX = SimpleNamespace(memory=2 << 20, progress=lambda *_: None)
 
 
 @pytest.mark.parametrize("patch", [
-    {"schema": "CALLMD.analysis/2"}, {"steps": ["eval('2+2')"]},
+    {"schema": "DEEPTRAINER.analysis/2"}, {"steps": ["eval('2+2')"]},
     {"steps": [{"open": "/tmp"}]}, {"id": "../plugin"}, {"path": "/private"},
     {"metrics": ["mean", "mean"]}, {"steps": ["abs"] * 9}, {"metrics": []},
 ])
@@ -46,7 +46,7 @@ def test_normalization_and_budget():
 
 def test_desktop_sdk_mcp_and_reopen(tmp_path):
     from PySide6.QtWidgets import QApplication
-    from callmd.desktop import Window
+    from deeptrainer.desktop import Window
 
     app = QApplication.instance() or QApplication([])
     root = tmp_path / "analysis"

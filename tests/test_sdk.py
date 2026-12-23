@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from callmd.sdk import Assistant, Client, GrantSession, plan_id, serve
-from callmd.workspace import Project
+from deeptrainer.sdk import Assistant, Client, GrantSession, plan_id, serve
+from deeptrainer.workspace import Project
 
 
 @pytest.fixture

@@ -4,11 +4,11 @@ import json
 import pytest
 import torch
 
-from callmd.common import file_sha, tiny
-from callmd.graph import decoder
-from callmd.inference import forward
-from callmd.migration import build, export_variant, preview_variant, transform
-from callmd.models import load_model, write_tiny
+from deeptrainer.common import file_sha, tiny
+from deeptrainer.graph import decoder
+from deeptrainer.inference import forward
+from deeptrainer.migration import build, export_variant, preview_variant, transform
+from deeptrainer.models import load_model, write_tiny
 
 
 @pytest.fixture

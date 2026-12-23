@@ -8,8 +8,8 @@ from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from callmd.desktop import style
-from callmd.jepa_ui import JepaDialog, MODES
+from deeptrainer.desktop import style
+from deeptrainer.jepa_ui import JepaDialog, MODES
 
 
 def measurement(video=True):
@@ -98,7 +98,7 @@ def test_linked_patch_coordinates_and_capture(ui):
 
 def test_trend_identity_deltas_and_mask_disclosure():
     import csv
-    from callmd.jepa_trend import trend,csv_text
+    from deeptrainer.jepa_trend import trend,csv_text
     a,b = measurement(),measurement()
     a["input_sha256"]=b["input_sha256"]="aa"
     b["layers"][1]["effective_rank"]=3.4
@@ -120,7 +120,7 @@ def test_trend_identity_deltas_and_mask_disclosure():
 def test_scan_compare_reorder_and_reopen(ui):
     from types import SimpleNamespace
     from PySide6.QtWidgets import QWidget
-    from callmd.jepa_trend import TrendDialog
+    from deeptrainer.jepa_trend import TrendDialog
     reports = {k:dict(measurement(),input_sha256=d,revision=k) for k,d in
                [("early","xx"),("unrelated","yy"),("middle","xx"),("late","xx")]}
     source = SimpleNamespace(jobs={k:dict(operation="jepa_analyze",state="succeeded") for k in reports},

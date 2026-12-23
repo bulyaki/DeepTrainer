@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd.common import atomic_json, file_sha, tiny
-from callmd.models import _header, inspect_model, inventory, load_model, relink_model, write_tiny
+from deeptrainer.common import atomic_json, file_sha, tiny
+from deeptrainer.models import _header, inspect_model, inventory, load_model, relink_model, write_tiny
 
 
 def test_header_preserves_order_empty_axes_scalars_and_exact_budget():
@@ -234,7 +234,7 @@ def test_S02_T04_S02_T07_missing_optional_and_required_assets(tmp_path):
     import torch
     from safetensors.torch import save_file
     from tokenizers import Tokenizer, models
-    from callmd.real import forward
+    from deeptrainer.real import forward
 
     root = tmp_path / "neox"
     root.mkdir()

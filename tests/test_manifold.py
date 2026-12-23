@@ -1,11 +1,11 @@
-"""Focused pytest suite for callmd.manifold.umap."""
+"""Focused pytest suite for deeptrainer.manifold.umap."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from callmd.manifold import umap
+from deeptrainer.manifold import umap
 
 
 class _CancelledError(RuntimeError):

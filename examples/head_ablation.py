@@ -1,8 +1,8 @@
 """Measure how each attention head affects TINY's first next-token prediction."""
 import torch
 
-from callmd.common import tiny
-from callmd.inference import forward
+from deeptrainer.common import tiny
+from deeptrainer.inference import forward
 
 
 def predict(config, weights, ids, omit=None):

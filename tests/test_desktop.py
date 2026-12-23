@@ -6,9 +6,9 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from callmd.desktop import Window,style
-from callmd.workspace import Project,TERMINAL
-from callmd.common import fixture
+from deeptrainer.desktop import Window,style
+from deeptrainer.workspace import Project,TERMINAL
+from deeptrainer.common import fixture
 
 
 def until(window, condition, timeout=45):
@@ -32,7 +32,7 @@ def job(w, jid):
 def window(tmp_path):
     app = QApplication.instance() or QApplication([])
     style(app)
-    w = Window(Project.create(tmp_path / "Portable é.callmd","Research"))
+    w = Window(Project.create(tmp_path / "Portable é.deeptrainer","Research"))
     w.show()
     until(w, lambda: bool(w.info))
     assert not w.project.hello["unavailable"]
@@ -44,7 +44,7 @@ def test_select_individual_checkpoint_and_sharded_folder(window, tmp_path, monke
     from PySide6.QtWidgets import QFileDialog
     from safetensors.numpy import save_file
     import numpy as np
-    from callmd.models import write_tiny, inventory
+    from deeptrainer.models import write_tiny, inventory
 
     directory = tmp_path / "collection"
     directory.mkdir()
@@ -94,10 +94,10 @@ def test_S01_T02_P1(window):
     w.configure("profile_forward")
     profile = job(w,w.run())
     assert profile
-    if os.getenv("CALLMD_SCREEN"):
+    if os.getenv("DEEPTRAINER_SCREEN"):
         w.tabs.setCurrentIndex(0)
         QApplication.processEvents()
-        w.grab().save(os.environ["CALLMD_SCREEN"])
+        w.grab().save(os.environ["DEEPTRAINER_SCREEN"])
     w.detach()
     w.project = None
     w.resize(990,670)
@@ -143,7 +143,7 @@ def test_S16_T01_channel_desktop(window):
     until(w, lambda:len(w.job_ids)>before,5)
     jid = w.job_ids[0]
     result = job(w,jid)
-    from callmd.sdk import Client
+    from deeptrainer.sdk import Client
     sdk_job = Client(w.project).submit("channel",w.project.jobs[jid]["params"])
     second = job(w,sdk_job)
     assert w.project.jobs[jid]["digest"]==w.project.jobs[sdk_job]["digest"]
@@ -277,8 +277,8 @@ def test_first_run_guide_and_explicit_sample(window, tmp_path, monkeypatch):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QFileDialog
     from PySide6.QtGui import QAction
-    from callmd.onboarding import welcome
-    from callmd.models import write_tiny
+    from deeptrainer.onboarding import welcome
+    from deeptrainer.models import write_tiny
 
     settings = QSettings(str(tmp_path / "first.ini"), QSettings.Format.IniFormat)
     before = list(window.project.jobs)

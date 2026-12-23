@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from callmd import ac_weights, action_world
+from deeptrainer import ac_weights, action_world
 
 
 def _context():
@@ -71,7 +71,7 @@ def test_causal_frames_and_special_token_coordinates():
 
 def test_plot_inspects_and_replays():
     from PySide6.QtWidgets import QApplication
-    from callmd.action_world_ui import Plot
+    from deeptrainer.action_world_ui import Plot
     app = QApplication.instance() or QApplication([])
     plot = Plot()
     plot.load(action_world.run({}, _context()))

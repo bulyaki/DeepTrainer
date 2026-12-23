@@ -21,7 +21,7 @@ fn admits(used: u64, limit: u64) -> bool {
 }
 
 #[pymodule]
-fn _callmd_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _deeptrainer_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI", 1)?;
     m.add("VERSION", env!("CARGO_PKG_VERSION"))?;
     m.add("ARCH", std::env::consts::ARCH)?;

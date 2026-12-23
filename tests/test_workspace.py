@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from callmd.common import atomic_json
-from callmd.worker import negotiate
-from callmd.workspace import Project, TERMINAL
+from deeptrainer.common import atomic_json
+from deeptrainer.worker import negotiate
+from deeptrainer.workspace import Project, TERMINAL
 
 
 @pytest.fixture
@@ -49,7 +49,7 @@ def test_S01_T03(project):
     for stage, title in (("before", "Model"), ("after", "updated")):
         script = """
 import os, sys
-from callmd.workspace import Project
+from deeptrainer.workspace import Project
 p = Project.open(sys.argv[1])
 replace = os.replace
 def interrupt(a,b):
@@ -127,13 +127,13 @@ def test_S01_T07(project, tmp_path, monkeypatch):
 import os,sys
 def audit(event,args):
     if event in ("socket.connect","socket.getaddrinfo","socket.sendto"):
-        with open(os.environ["CALLMD_AUDIT"],"a") as file:
+        with open(os.environ["DEEPTRAINER_AUDIT"],"a") as file:
             file.write(event+"\\n")
 sys.addaudithook(audit)
-with open(os.environ["CALLMD_AUDIT"],"a") as file:
+with open(os.environ["DEEPTRAINER_AUDIT"],"a") as file:
     file.write("ready\\n")
 """)
-    monkeypatch.setenv("CALLMD_AUDIT",str(marker))
+    monkeypatch.setenv("DEEPTRAINER_AUDIT",str(marker))
     monkeypatch.setenv("PYTHONPATH",str(tmp_path)+os.pathsep+os.environ.get("PYTHONPATH",""))
     project.save(memory=1024)
     with pytest.raises(ValueError, match="resource_exhausted"):
@@ -165,14 +165,14 @@ def test_S17_T05(project, tmp_path):
 
 
 def test_S17_T06_offline_integrity(tmp_path):
-    from callmd.common import file_sha
+    from deeptrainer.common import file_sha
     from scripts.verify_bundle import verify
     product = tmp_path/"DeepTrainer"
     product.mkdir()
     binary = product/"program"
     binary.write_bytes(b"original")
     manifest = tmp_path/"build.json"
-    atomic_json(manifest,dict(product="DeepTrainer",version="0.8.0",source="fixture",verified_signature=False,
+    atomic_json(manifest,dict(product="DeepTrainer",version="0.8.1",source="fixture",verified_signature=False,
                               file_sha256={"program":file_sha(binary)}))
     sha = file_sha(manifest)
     with pytest.raises(ValueError,match="publisher"):
@@ -187,7 +187,7 @@ def test_S17_T06_offline_integrity(tmp_path):
 
 
 def test_S17_T02_restore_and_relink(project,tmp_path):
-    from callmd.models import write_tiny
+    from deeptrainer.models import write_tiny
     folder = write_tiny(tmp_path/"External modèle")
     original = project.manifest["memory"]
     project.save(memory=5000000)

@@ -8,14 +8,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd.common import file_sha, fixture
-from callmd.models import inspect_model, load_model
-from callmd.real import channel, forward, ledger, tokenizer
+from deeptrainer.common import file_sha, fixture
+from deeptrainer.models import inspect_model, load_model
+from deeptrainer.real import channel, forward, ledger, tokenizer
 
 
 @pytest.fixture(scope="module")
 def real_root():
-    root = Path(os.environ.get("CALLMD_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
+    root = Path(os.environ.get("DEEPTRAINER_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
     if not (root / "143000/model.safetensors").is_file():
         pytest.skip("Pinned REAL checkpoints absent. Run scripts/real_fetch.py explicitly.")
     return root

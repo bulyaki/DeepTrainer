@@ -6,9 +6,9 @@ import platform
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from callmd.common import atomic_json, file_sha
-from callmd.sdk import Client
-from callmd.workspace import Project
+from deeptrainer.common import atomic_json, file_sha
+from deeptrainer.sdk import Client
+from deeptrainer.workspace import Project
 
 
 def main():
@@ -19,7 +19,7 @@ def main():
     args = cli.parse_args()
     source = json.loads((args.exercise / "exercise.json").read_bytes())
     assert source["complete"] and source["platform"] != platform.platform()
-    project = Project.open(args.exercise / "Étude 01.callmd")
+    project = Project.open(args.exercise / "Étude 01.deeptrainer")
     with Client(project) as client:
         jobs = list(project.jobs.values())
         original = {j["id"]: project.result(j["id"]) for j in jobs if j["state"]=="succeeded"}

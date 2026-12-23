@@ -8,12 +8,12 @@ import pytest
 import torch
 from safetensors.torch import load_file
 
-from callmd import debugger as dbg
-from callmd.common import file_sha, fixture
-from callmd.inference import infer
-from callmd.models import write_tiny
-from callmd.worker import Cancelled
-from callmd.workspace import Project
+from deeptrainer import debugger as dbg
+from deeptrainer.common import file_sha, fixture
+from deeptrainer.inference import infer
+from deeptrainer.models import write_tiny
+from deeptrainer.worker import Cancelled
+from deeptrainer.workspace import Project
 
 
 @pytest.fixture
@@ -176,9 +176,9 @@ def test_S07_T07(ctx):
 
 def test_S05_T01_S07_T04_real_capture(ctx):
     import os
-    from callmd.real import tokenizer
+    from deeptrainer.real import tokenizer
 
-    root = Path(os.environ.get("CALLMD_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
+    root = Path(os.environ.get("DEEPTRAINER_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
     path = root / "143000"
     if not (path / "model.safetensors").is_file():
         pytest.skip("Pinned REAL checkpoint absent")

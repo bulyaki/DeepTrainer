@@ -5,9 +5,9 @@ import pytest
 import torch
 from safetensors.torch import load_file
 
-from callmd.common import fixture, tiny
-from callmd.inference import forward
-from callmd import training as tr
+from deeptrainer.common import fixture, tiny
+from deeptrainer.inference import forward
+from deeptrainer import training as tr
 
 
 def ctx(path):

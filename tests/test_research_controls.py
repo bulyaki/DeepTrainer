@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd import models, pipeline, research_controls as controls
-from callmd.common import file_sha
+from deeptrainer import models, pipeline, research_controls as controls
+from deeptrainer.common import file_sha
 from tests.test_network_host import client
 
 
@@ -20,7 +20,7 @@ def controller():
 
 
 def test_hub_refuses_invalid_inputs_and_revision_changes(controller, monkeypatch):
-    from callmd import hub
+    from deeptrainer import hub
     paths = []
     def get(path, check):
         paths.append(path)
@@ -131,12 +131,12 @@ def test_session_owned_servers_and_hidden_credentials(controller, tmp_path):
     assert controller.gateway_token is None
     with pytest.raises(OSError):
         http.client.HTTPConnection(addr, timeout=2).connect()
-    from callmd import fleet
+    from deeptrainer import fleet
     assert "error" in fleet.status([ep])[0]
 
 
 def test_refuse_server_echo_and_unsafe_exception(controller, monkeypatch):
-    from callmd import engines
+    from deeptrainer import engines
     endpoint = dict(url="https://client.invalid:8751", fingerprint="c"*64, token="private-pairing-token")
     monkeypatch.setattr(engines,"profiles",lambda endpoint: [{"model": "echo " + endpoint["token"]}])
     with pytest.raises(ValueError) as caught:
@@ -151,7 +151,7 @@ def test_refuse_server_echo_and_unsafe_exception(controller, monkeypatch):
 
 
 def test_busy_and_cooperative_stop(controller, monkeypatch):
-    from callmd import engines
+    from deeptrainer import engines
     started = threading.Event()
     def wait_for_cancel(**kwargs):
         started.set()

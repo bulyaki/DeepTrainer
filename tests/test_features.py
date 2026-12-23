@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from callmd import features
-from callmd.common import fixture
+from deeptrainer import features
+from deeptrainer.common import fixture
 
 
 class DummyCtx:
@@ -517,7 +517,7 @@ def test_S18_examples_and_lazy_torch(tmp_path: Path) -> None:
     """Verify OPERATIONS/EXAMPLES parity, JSON safety, and that torch is not imported at module top level."""
     assert set(features.OPERATIONS.keys()) == set(features.EXAMPLES.keys())
 
-    # AST check: no top-level torch or transformers import in callmd/features.py
+    # AST check: no top-level torch or transformers import in deeptrainer/features.py
     src_path = Path(features.__file__)
     tree = ast.parse(src_path.read_text(encoding="utf-8"))
     for node in tree.body:

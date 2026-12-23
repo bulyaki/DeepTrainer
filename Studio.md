@@ -27,7 +27,7 @@ While a study is running, follow it in **Run Observatory** or cancel it in its o
 
 ## Start from images or video
 
-**Video tracking** accepts a local file with a supported video stream. For file decoding, make FFmpeg 7+ with fd support and ffprobe available together on PATH or set `CALLMD_FFMPEG_DIR` to the absolute binary folder before launch. This dependency is external. Blank video uses the built-in motion example. Set the starting frame, stride and an even count between 2 and 16. Drag a rectangle on the reference frame and run again. Compare confidence, frame change, motion and gaps. RGB template matching can lose track under occlusion or confuse similar regions.
+**Video tracking** accepts a local file with a supported video stream. For file decoding, make FFmpeg 7+ with fd support and ffprobe available together on PATH or set `DEEPTRAINER_FFMPEG_DIR` to the absolute binary folder before launch. This dependency is external. Blank video uses the built-in motion example. Set the starting frame, stride and an even count between 2 and 16. Drag a rectangle on the reference frame and run again. Compare confidence, frame change, motion and gaps. RGB template matching can lose track under occlusion or confuse similar regions.
 
 Select an even number of frames, choose **Open in JEPA Lab**, pick a V-JEPA 2 checkpoint, then **Analyze**. Start with four frames. The lab checks saved frame hashes and enforces the patch budget. Compare a withheld patch with a withheld final tubelet. The lab predicts representations, so a small error does not guarantee a faithful image. The [JEPA guide](Research.md) covers masking, rollout, CKA and comparisons.
 

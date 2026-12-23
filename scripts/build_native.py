@@ -28,14 +28,14 @@ def build(root):
     win = sys.platform=="win32"
     prefix = "" if win else "lib"
     suffix = {"win32":".dll","darwin":".dylib"}.get(sys.platform,".so")
-    src = root/"target/release"/(prefix+"_callmd_native"+suffix)
-    dest = runtime/("_callmd_native"+(".pyd" if win else ".so"))
+    src = root/"target/release"/(prefix+"_deeptrainer_native"+suffix)
+    dest = runtime/("_deeptrainer_native"+(".pyd" if win else ".so"))
     with tempfile.TemporaryDirectory(dir=runtime) as temporary:
         staged = Path(temporary)/dest.name
         shutil.copy2(src,staged)
         # Import with just the new binary and source. A failed build cannot
         # replace the last working development copy.
-        check = ("import sys;sys.path[:0]=sys.argv[1:];from callmd.native import core;"
+        check = ("import sys;sys.path[:0]=sys.argv[1:];from deeptrainer.native import core;"
                  "assert core.admits(5,5) and not core.admits(6,5)")
         subprocess.run([sys.executable,"-I","-B","-c",check,temporary,str(ROOT)],check=True,env=env)
         if not dest.exists() or not filecmp.cmp(staged, dest, shallow=False):

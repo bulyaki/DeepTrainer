@@ -2,9 +2,9 @@ import copy
 import math
 from types import SimpleNamespace
 
-from callmd import comparison as c
-from callmd.common import fixture
-from callmd.models import inspect_model
+from deeptrainer import comparison as c
+from deeptrainer.common import fixture
+from deeptrainer.models import inspect_model
 
 
 CTX = SimpleNamespace(memory=1 << 24, check=lambda: None)
@@ -74,7 +74,7 @@ def test_S11_T04_real_checkpoints():
     import os
     from pathlib import Path
     import pytest
-    root = Path(os.environ.get("CALLMD_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
+    root = Path(os.environ.get("DEEPTRAINER_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
     if not all((root / str(step) / "model.safetensors").is_file() for step in (141000, 142000, 143000)):
         pytest.skip("Three local Pythia checkpoints required")
     reference = json.loads(Path(__file__).with_name("checkpoints.json").read_text(encoding="utf-8"))

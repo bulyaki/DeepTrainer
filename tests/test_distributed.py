@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
-from callmd import economics, fleet, fleet_ui, gateway, models, pipeline
+from deeptrainer import economics, fleet, fleet_ui, gateway, models, pipeline
 from tests.test_network_host import client
 from tests.test_fleet_ui import until
 

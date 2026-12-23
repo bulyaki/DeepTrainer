@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from callmd import vjepa
+from deeptrainer import vjepa
 
 
 def context(memory=64 << 20):

@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 import torch
 
-from callmd.common import canonical, fixture, tiny
-from callmd.inference import forward
-from callmd.insights import _patterns, explore
+from deeptrainer.common import canonical, fixture, tiny
+from deeptrainer.inference import forward
+from deeptrainer.insights import _patterns, explore
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def test_invalid_measurements(ctx):
 
 
 def test_real_prompt_reaches_last_head_and_fits_inline(ctx):
-    root = Path(os.environ.get("CALLMD_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
+    root = Path(os.environ.get("DEEPTRAINER_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
     path = root / "143000"
     if not (path / "model.safetensors").is_file():
         pytest.skip("Pinned checkpoint absent")

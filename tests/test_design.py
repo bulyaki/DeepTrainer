@@ -3,8 +3,8 @@ import json
 import pytest
 import torch
 
-from callmd.common import fixture, tiny
-from callmd.design import Design, Operator
+from deeptrainer.common import fixture, tiny
+from deeptrainer.design import Design, Operator
 
 IDS = torch.tensor([[1,3,7]])
 

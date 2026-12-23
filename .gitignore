@@ -223,7 +223,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Local research data and native build products
-*.callmd/
+*.deeptrainer/
 *.safetensors
 *.gguf
 *.onnx

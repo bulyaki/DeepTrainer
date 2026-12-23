@@ -129,7 +129,7 @@ def inventory(path):
                 unspecified_licences=sorted(d["name"] for d in deps if not d.get("licence")),
                 desktop=compare(pins("requirements.txt"), versions),
                 development=compare(pins("requirements-dev.txt"), versions),
-                sample_matches=sha256((ROOT / "requirements/CALLMD-Test-Vectors.json").read_bytes()).hexdigest()==doc["sample"]["sha256"])
+                sample_matches=sha256((ROOT / "requirements/DeepTrainer-Test-Vectors.json").read_bytes()).hexdigest()==doc["sample"]["sha256"])
 
 
 def optional(path):

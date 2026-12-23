@@ -10,10 +10,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from callmd import discovery, fleet
-from callmd.discovery_ui import DiscoveryDialog, InventoryDialog
-from callmd.host import ClientHost, Server
-from callmd.host_ui import HostWindow
+from deeptrainer import discovery, fleet
+from deeptrainer.discovery_ui import DiscoveryDialog, InventoryDialog
+from deeptrainer.host import ClientHost, Server
+from deeptrainer.host_ui import HostWindow
 
 
 _LOCAL = "127.0.0.1"
@@ -34,7 +34,7 @@ def test_discover_local_lifetimes_and_deduplication():
 
 def test_spoofed_and_malformed_records_are_discarded():
     nonce = b"c" * 32
-    packet = b"CALLMD/1 HERE " + nonce + b" 8751 " + b"a" * 64 + b" test"
+    packet = b"DEEPTRAINER/1 HERE " + nonce + b" 8751 " + b"a" * 64 + b" test"
     net = IPv4Network("127.0.0.0/8")
     assert discovery._decode(packet, nonce, _LOCAL, net)["url"] == "https://127.0.0.1:8751"
     assert discovery._decode(packet, b"d" * 32, _LOCAL, net) is None

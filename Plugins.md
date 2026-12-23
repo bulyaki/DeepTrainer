@@ -15,7 +15,7 @@ Use `{"manifest": …}` to validate the recipe and `{"manifest": …, "values": 
 
 | Field | Accepted value |
 |---|---|
-| `schema` | The literal string `CALLMD.analysis/1` |
+| `schema` | The literal string `DEEPTRAINER.analysis/1` |
 | `id` | A lower-case ASCII letter followed by up to 63 lower-case letters, digits, underscores or hyphens |
 | `steps` | Zero to eight transform names in execution order |
 | `metrics` | One to eight distinct metric names applied to the final series |
@@ -24,7 +24,7 @@ Each `delta` takes the next value minus the current value, shortening the series
 
 Metrics are `min`, `max`, `sum`, `mean`, `median`, `std` (population), `rms` (root mean square) and `peak_abs` (largest magnitude). Input must be a flat list of up to 4,096 finite JSON numbers and contain at least one more reading than the number of delta steps. Every input and intermediate value must have magnitude at most 10³⁰. Analysis uses double precision. Project resource limits also apply.
 
-A successful run returns schema `CALLMD.analysis-result/1`, plugin ID, manifest and input digests, final count, transformed series and metric values. The digests identify the original JSON inputs using DeepTrainer's canonical representation. Unknown versions and unsupported transforms fail explicitly. Incompatible changes require a new schema version.
+A successful run returns schema `DEEPTRAINER.analysis-result/1`, plugin ID, manifest and input digests, final count, transformed series and metric values. The digests identify the original JSON inputs using DeepTrainer's canonical representation. Unknown versions and unsupported transforms fail explicitly. Incompatible changes require a new schema version.
 
 ## Python SDK
 
@@ -33,8 +33,8 @@ Run this script from the repository root using the DeepTrainer environment and a
 ```python
 import json
 from pathlib import Path
-from callmd.sdk import Client
-from callmd.workspace import Project
+from deeptrainer.sdk import Client
+from deeptrainer.workspace import Project
 
 if __name__ == "__main__":
     sample = json.loads(Path("examples/activation-change.json").read_text())

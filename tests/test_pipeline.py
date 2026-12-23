@@ -7,9 +7,9 @@ import os
 import pytest
 import torch
 
-from callmd import models, pipeline
-from callmd.common import tiny, atomic_json, guard
-from callmd.inference import forward
+from deeptrainer import models, pipeline
+from deeptrainer.common import tiny, atomic_json, guard
+from deeptrainer.inference import forward
 
 
 @pytest.fixture

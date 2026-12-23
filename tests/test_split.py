@@ -2,7 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from callmd import split,models
+from deeptrainer import split,models
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ CHECKS = ["2 12", "15 12", "4 7", "8 7"]
 
 def test_sweep_export_reopen_and_checked_fallback(ctx):
     import torch
-    from callmd.inference import forward
+    from deeptrainer.inference import forward
     report = split.split_model(dict(validation=CHECKS,sweep=True,compact="route-50"),ctx)
     routed = report["candidates"][2:]
     assert [c["overlap"] for c in routed] == [0,25,50,75,90]
@@ -93,7 +93,7 @@ def test_compact_refuses_uncovered_drift_capacity_or_wrong_answer(ctx,params):
 
 def test_split_dialog_routes_saved_probe_and_restores_export(ctx):
     from PySide6.QtWidgets import QApplication
-    from callmd.split_ui import SplitWindow
+    from deeptrainer.split_ui import SplitWindow
     app = QApplication.instance() or QApplication([])
     w = SplitWindow()
     w.load(models.inspect_model())

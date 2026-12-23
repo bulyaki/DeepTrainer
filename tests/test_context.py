@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from callmd import context as ctx_mod
-from callmd import interventions as int_mod
+from deeptrainer import context as ctx_mod
+from deeptrainer import interventions as int_mod
 
 
 class _TestCtx:
@@ -758,8 +758,8 @@ def test_examples_and_operations_api(tmp_path: Path) -> None:
 
 def test_S08_T05_real_channel(tmp_path):
     import os
-    from callmd.real import channel
-    model = Path(os.environ.get("CALLMD_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real")) / "143000"
+    from deeptrainer.real import channel
+    model = Path(os.environ.get("DEEPTRAINER_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real")) / "143000"
     if not (model / "model.safetensors").is_file():
         pytest.skip("Pinned Pythia checkpoint absent")
     ctx = _TestCtx(tmp_path)

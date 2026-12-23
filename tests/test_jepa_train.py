@@ -6,8 +6,8 @@ import pytest
 import torch
 from PySide6.QtWidgets import QApplication
 
-from callmd import ijepa, jepa, jepa_train as training, jepa_train_ui
-from callmd.training import _read
+from deeptrainer import ijepa, jepa, jepa_train as training, jepa_train_ui
+from deeptrainer.training import _read
 
 
 def _ctx(root):

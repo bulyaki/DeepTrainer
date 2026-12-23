@@ -1,4 +1,4 @@
-//! Decisions and FP32 framing shared by both ends of a CALLMD/1 relay.
+//! Decisions and FP32 framing shared by both ends of a DEEPTRAINER/1 relay.
 use crate::contracts::{frame_size, stage_matches, valid_span};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use pyo3::exceptions::PyValueError;

@@ -9,4 +9,4 @@ if [ "${1:-}" = "--check" ]; then
     shift
     exec python -m pytest -p no:cacheprovider -q "$@"
 fi
-exec python -m callmd "$@"
+exec python -m deeptrainer "$@"

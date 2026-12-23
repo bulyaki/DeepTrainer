@@ -6,7 +6,7 @@ import numpy as np
 
 
 def reference():
-    fixture = Path(__file__).resolve().parents[1] / "requirements/CALLMD-Test-Vectors.json"
+    fixture = Path(__file__).resolve().parents[1] / "requirements/DeepTrainer-Test-Vectors.json"
     tiny = json.loads(fixture.read_text(encoding="utf-8"))["TINY"]
     # Count scale tensors in the one-based ordinal even though their values are constant.
     shapes = {"tokens": (16, 8), "positions": (32, 8)}

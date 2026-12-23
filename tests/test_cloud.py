@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from callmd.cloud import cloud, EXAMPLES
-from callmd.common import canonical
+from deeptrainer.cloud import cloud, EXAMPLES
+from deeptrainer.common import canonical
 
 
 def context(**extras):
@@ -45,7 +45,7 @@ def test_invalid(change):
 
 
 def test_real_activations_and_depth_changes():
-    from callmd.common import tiny
+    from deeptrainer.common import tiny
     data = cloud(EXAMPLES["cloud"],context())
     c,w = tiny()
     assert len(data["layers"])==2
@@ -74,7 +74,7 @@ def test_umap_fuzzy_clusters_deterministic_and_cancellable():
     hits = np.argsort(distances,axis=1)[:,:3]//15 == np.arange(len(z))[:,None]//15
     assert hits.mean() > .7
     assert np.isfinite(z).all()
-    from callmd.manifold import umap
+    from deeptrainer.manifold import umap
     def cancel():
         raise InterruptedError
     with pytest.raises(InterruptedError):
@@ -82,7 +82,7 @@ def test_umap_fuzzy_clusters_deterministic_and_cancellable():
 
 
 def test_umap_isolated_vertex_fuzzy_mass():
-    from callmd.manifold import _knn_graph, _fuzzy_simplicial_set
+    from deeptrainer.manifold import _knn_graph, _fuzzy_simplicial_set
     # Nobody chooses row 0, so the symmetric union preserves its outgoing mass.
     x = np.array([0.,10.,11.,12.,13.,14.])
     idx, distances = _knn_graph(abs(x[:,None]-x[None,:]), 3)
@@ -96,7 +96,7 @@ def test_linked_cloud_reopen_filter_lasso_and_keyboard(tmp_path):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
-    from callmd.cloud_ui import Plot
+    from deeptrainer.cloud_ui import Plot
     app = QApplication.instance() or QApplication([])
     plot = Plot()
     plot.resize(940,520)

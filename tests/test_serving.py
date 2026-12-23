@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd import serving
-from callmd.worker import Cancelled
+from deeptrainer import serving
+from deeptrainer.worker import Cancelled
 
 
 @pytest.fixture
@@ -51,8 +51,8 @@ def server(monkeypatch):
         thread.start()
         state.root = f"http://127.0.0.1:{httpd.server_port}"
         for provider in ("VLLM", "SGLANG", "EXO", "GPUSTACK", "COMFYUI"):
-            monkeypatch.setenv(f"CALLMD_{provider}_URL", state.root)
-            monkeypatch.delenv(f"CALLMD_{provider}_TOKEN", raising=False)
+            monkeypatch.setenv(f"DEEPTRAINER_{provider}_URL", state.root)
+            monkeypatch.delenv(f"DEEPTRAINER_{provider}_TOKEN", raising=False)
         try:
             yield state
         finally:
@@ -61,11 +61,11 @@ def server(monkeypatch):
 
 
 def test_profiles_are_offline_and_reject_remote_http_or_embedded_secrets(server, ctx, monkeypatch):
-    monkeypatch.setenv("CALLMD_EXO_URL", "http://192.0.2.1:8000")
-    monkeypatch.setenv("CALLMD_SGLANG_URL", "https://admin:private@example.org")
-    monkeypatch.setenv("CALLMD_VLLM_TOKEN", "private")
-    monkeypatch.setenv("CALLMD_GPUSTACK_URL", "https://server.invalid:5000")
-    monkeypatch.setenv("CALLMD_GPUSTACK_TOKEN", "private")
+    monkeypatch.setenv("DEEPTRAINER_EXO_URL", "http://192.0.2.1:8000")
+    monkeypatch.setenv("DEEPTRAINER_SGLANG_URL", "https://admin:private@example.org")
+    monkeypatch.setenv("DEEPTRAINER_VLLM_TOKEN", "private")
+    monkeypatch.setenv("DEEPTRAINER_GPUSTACK_URL", "https://server.invalid:5000")
+    monkeypatch.setenv("DEEPTRAINER_GPUSTACK_TOKEN", "private")
     result = serving.serving_profiles({}, ctx)
     assert {row["provider"] for row in result["profiles"] if row["configured"]} == {"gpustack", "comfyui"}
     assert "private" not in str(result) and "server.invalid" not in str(result)

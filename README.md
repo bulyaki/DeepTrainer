@@ -1,8 +1,17 @@
-# DeepTrainer 0.8.0 Community Research Preview
+# DeepTrainer 0.8.1 Community Research Preview
 
 DeepTrainer is an open-source desktop application and Python framework for studying how neural networks make predictions. Inspect a transformer, change one component and compare the result with the original run. You can also compare checkpoints, study image and video representations, and split supported models across computers.
 
 This preview is distributed as source under [Apache 2.0](LICENSE). It targets Apple silicon Macs and 64-bit Windows PCs. The built-in TINY model runs offline after setup. You can use the desktop and SDK without a service account. Signed installers and pretrained checkpoints are outside this preview.
+
+## Upgrading from 0.8.0
+
+This preview changes the Python package, project format and network protocol. Keep the [0.8.0 source](https://github.com/bulyaki/DeepTrainer/tree/v0.8.0) and your original project folders together if you need to revisit earlier runs.
+
+1. Rebuild the native extension using the instructions below. Launch with `python -m deeptrainer` and update SDK imports to `deeptrainer`.
+2. Use the `DEEPTRAINER_` prefix for project settings such as `DEEPTRAINER_LIBRARY`, `DEEPTRAINER_RESEARCH_PYTHON` and `DEEPTRAINER_HF_TOKEN`. The [Model Lab guide](Universal.md) lists optional services.
+3. Start a new project and import the original model files. The default project is `Research.deeptrainer`. Earlier project journals are protected from writes. Renaming a folder cannot convert its run identifiers or exported data.
+4. Update all network clients together. Regenerate saved plans and exports and update [plugin manifests](Plugins.md) to `DEEPTRAINER.analysis/1`.
 
 ## Run from source
 
@@ -19,7 +28,7 @@ source "$DEEPTRAINER_BUILD_DIR/venv/bin/activate"
 python -m pip install -r requirements-dev.txt
 python scripts/build_native.py "$DEEPTRAINER_BUILD_DIR"
 export PYTHONPATH="$PWD:$DEEPTRAINER_BUILD_DIR/python"
-python -m callmd
+python -m deeptrainer
 ```
 
 For subsequent launches, activate the environment and run `./scripts/run` from the checkout with `DEEPTRAINER_BUILD_DIR` set. It builds the native extension if necessary. Run `./scripts/check tests/test_inference.py` for a focused offline check.
@@ -36,7 +45,7 @@ $python = "$env:DEEPTRAINER_BUILD_DIR/venv/Scripts/python.exe"
 & $python scripts/build_native.py $env:DEEPTRAINER_BUILD_DIR
 if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
 $env:PYTHONPATH = "$PWD;$env:DEEPTRAINER_BUILD_DIR/python"
-& $python -m callmd
+& $python -m deeptrainer
 ```
 
 Run the remaining examples from the checkout with the same environment and Python path. In PowerShell use `& $python` in place of `python`.
@@ -65,22 +74,20 @@ On the reference input, removing layer 0, head 1 lowers the probability of token
 
 ## Python SDK
 
-The Python package retains its original `callmd` import name, `.callmd` project extension, `CALLMD_*` environment variables and protocol identifiers for compatibility. The desktop uses DeepTrainer preferences and a separate local model library.
-
 The Python package is available from this directory. Use a separate project or close the desktop writer before running the SDK. The process start guard is required on both platforms.
 
 ```python
-from callmd.workspace import Project
-from callmd.sdk import Client
+from deeptrainer.workspace import Project
+from deeptrainer.sdk import Client
 
 if __name__ == "__main__":
-    with Client(Project.create("Study.callmd", "Study")) as client:
+    with Client(Project.create("Study.deeptrainer", "Study")) as client:
         info = client.run("import_model", {"model": ""})
         result = client.run("infer", {"ids": [1, 3, 7], "max_new_tokens": 1})
         print(info["parameters"], result["generated"])
 ```
 
-For private MCP stdio, the host may call `serve(GrantSession(client.project, "reviewer", results=[job_id], fields=["parameters"]))` from callmd.sdk. Scope grants to specific records or exact plans and set the trial and expiry limits. No generic shell or file endpoint is provided. A Python caller retains the OS permissions of its account.
+For private MCP stdio, the host may call `serve(GrantSession(client.project, "reviewer", results=[job_id], fields=["parameters"]))` from `deeptrainer.sdk`. Scope grants to specific records or exact plans and set the trial and expiry limits. No generic shell or file endpoint is provided. A Python caller retains the OS permissions of its account.
 
 ## Preview limits
 

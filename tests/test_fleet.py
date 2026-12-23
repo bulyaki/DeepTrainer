@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from callmd import fleet, models, pipeline
+from deeptrainer import fleet, models, pipeline
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -175,7 +175,7 @@ def test_pairing_rejects_unsafe_addresses_and_redacts_errors():
 
 
 def test_certificate_pin_checked_before_sending_credentials(tmp_path):
-    from callmd.host import _identity
+    from deeptrainer.host import _identity
     context,pin,_ = _identity(tmp_path/"pairing")
     with host("pinned",context) as client:
         state = fleet.status([dict(client.endpoint,fingerprint="0"*64)])[0]
@@ -185,7 +185,7 @@ def test_certificate_pin_checked_before_sending_credentials(tmp_path):
 
 
 def test_wire_preserves_finite_bits_and_rejects_bad_frames():
-    from callmd.native import core
+    from deeptrainer.native import core
     raw = np.array([0x80000000,1,0x3f800000,0x7f7fffff],dtype="<u4").tobytes()
     wire = base64.b64encode(raw).decode()
     assert core.relay_encode(raw,2,2)==wire
@@ -209,8 +209,8 @@ def test_wire_preserves_finite_bits_and_rejects_bad_frames():
 
 def test_host_rejects_wrong_route_and_exhausted_scratch_before_execution(tmp_path,monkeypatch):
     import torch
-    from callmd import host
-    from callmd.native import core
+    from deeptrainer import host
+    from deeptrainer.native import core
     client = host.ClientHost(tmp_path/"admission",1<<20,1<<20)
     client.active = dict(deployment="a"*64,index=1,start=1,stop=2,bytes=2048)
     client.cfg = dict(layers=2,width=8,heads=2,vocab=16,mlp_width=16,max_positions=64)

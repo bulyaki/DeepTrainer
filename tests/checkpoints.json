@@ -1,17 +1,17 @@
 [
   {
     "step": 141000,
-    "revision": "fe74794518a27d7180e0e6305d41dcc5d02e82d6296cac53f77da070c1f4245f",
+    "revision": "076df591183fa8aa43764dc86df3e885dd4470c4369932a3446be010e31acdd0",
     "score": -0.1019287109375
   },
   {
     "step": 142000,
-    "revision": "8994aab54e7fd67a92d2a9a0b26be3ebe1294217d38cea4f13ecb6a5ed947e4e",
+    "revision": "77d2d6e842cefeb19e39d2936fff883299caff89a79c1bb32d1d60717a00fe3e",
     "score": 0.0921630859375
   },
   {
     "step": 143000,
-    "revision": "d680424f40a2d12dfc054941874952ea2570c4c6d1701fff956a2f2410d8aafd",
+    "revision": "f5e6a1b9a91ccf5cd786b061567af0bd8544571e6349774b2172078d885e1e6b",
     "score": 0.2855224609375
   }
 ]

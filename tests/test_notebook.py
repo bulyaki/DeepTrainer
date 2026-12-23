@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from callmd import common, notebook
+from deeptrainer import common, notebook
 
 
 class DummyCtx:
@@ -547,7 +547,7 @@ def test_S20_T08_api_lazy_imports_and_guards(tmp_path: Path) -> None:
     """Contract check: OPERATIONS/EXAMPLES parity, lazy torch import, path escape & denominator/cancel/disk guards."""
     assert set(notebook.OPERATIONS.keys()) == set(notebook.EXAMPLES.keys())
 
-    # Verify no top-level import of torch or heavy ML/GUI frameworks in callmd/notebook.py.
+    # Verify no top-level import of torch or heavy ML/GUI frameworks in deeptrainer/notebook.py.
     tree = ast.parse(inspect.getsource(notebook))
     forbidden_top_level = {"torch", "transformers", "onnx", "onnxruntime", "PySide6"}
     for node in tree.body:

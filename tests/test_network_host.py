@@ -8,9 +8,9 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from callmd import fleet, models, pipeline
-from callmd.inference import forward
-from callmd.host import ClientHost,Server
+from deeptrainer import fleet, models, pipeline
+from deeptrainer.inference import forward
+from deeptrainer.host import ClientHost,Server
 
 
 @contextmanager

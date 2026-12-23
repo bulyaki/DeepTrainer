@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from callmd.common import fixture, tiny
-from callmd.inference import KVCache, forward, infer, score_candidates, validate
+from deeptrainer.common import fixture, tiny
+from deeptrainer.inference import KVCache, forward, infer, score_candidates, validate
 
 
 @pytest.fixture()
@@ -97,7 +97,7 @@ def test_S05_T07(ctx):
 
 
 def test_S05_T07_cancel(ctx):
-    from callmd.worker import Cancelled
+    from deeptrainer.worker import Cancelled
 
     def interrupt(fraction, _message):
         if fraction > 0:

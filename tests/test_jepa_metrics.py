@@ -6,7 +6,7 @@ import math
 import pytest
 import torch
 
-from callmd.jepa_metrics import layer_metrics
+from deeptrainer.jepa_metrics import layer_metrics
 
 
 class _RecordingCtx:

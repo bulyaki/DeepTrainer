@@ -1,6 +1,6 @@
 {
   "manifest": {
-    "schema": "CALLMD.analysis/1",
+    "schema": "DEEPTRAINER.analysis/1",
     "id": "activation_change",
     "steps": ["delta", "abs"],
     "metrics": ["max", "mean", "rms"]

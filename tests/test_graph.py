@@ -6,9 +6,9 @@ from PySide6.QtWidgets import QApplication, QLabel
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from callmd.canvas import Canvas
-from callmd.graph import decoder
-from callmd.models import inspect_model
+from deeptrainer.canvas import Canvas
+from deeptrainer.graph import decoder
+from deeptrainer.models import inspect_model
 
 
 @pytest.fixture

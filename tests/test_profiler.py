@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from callmd import common, profiler
+from deeptrainer import common, profiler
 
 
 class DummyCtx:

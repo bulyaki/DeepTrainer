@@ -9,8 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from callmd import installer
-from callmd.common import file_sha
+from deeptrainer import installer
+from deeptrainer.common import file_sha
 
 
 def _candidate(path, version, links=False, signed=False):

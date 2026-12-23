@@ -5,8 +5,8 @@ import json
 import pytest
 import torch
 
-from callmd import fleet,moe,moe_model,moe_placement
-from callmd.common import digest
+from deeptrainer import fleet,moe,moe_model,moe_placement
+from deeptrainer.common import digest
 from tests.test_network_host import client
 
 
@@ -90,7 +90,7 @@ def test_two_paired_clients(tmp_path):
 def test_visual_study(tmp_path):
     from PySide6.QtWidgets import QApplication
     from PySide6.QtTest import QTest
-    from callmd.moe_ui import MoeDialog
+    from deeptrainer.moe_ui import MoeDialog
     import time
     app = QApplication.instance() or QApplication([])
     dialog = MoeDialog([])

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from callmd import formats as f
+from deeptrainer import formats as f
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def test_S15_T02(ctx):
     assert result["decoded_runtime_parity"]["validated"]
     json.dumps(result, allow_nan=False)
     invalid = ctx.work/"other.gguf"
-    writer = gguf.GGUFWriter(invalid, "callmd-tiny-v1")
+    writer = gguf.GGUFWriter(invalid, "deeptrainer-tiny-v1")
     writer.add_tensor("other", np.ones(8,dtype=np.int32))
     writer.write_header_to_file()
     writer.write_kv_data_to_file()
@@ -99,7 +99,7 @@ def test_S15_T04(ctx):
 
 
 def test_S15_T05(ctx,monkeypatch):
-    import callmd.inference as inference
+    import deeptrainer.inference as inference
     report = f.gguf_operation({},ctx)
     assert report["quantisation_vs_original"]["max_abs"] > report["decoded_runtime_parity"]["max_abs"]
     assert not report["quantisation_qualified"]
@@ -115,8 +115,8 @@ def test_S15_T05(ctx,monkeypatch):
 
 
 def test_S15_T06(ctx,monkeypatch):
-    from callmd.training import train
-    from callmd.debugger import debug
+    from deeptrainer.training import train
+    from deeptrainer.debugger import debug
     table = f.capabilities({},ctx)
     profile = next(x for x in table["profiles"] if x["format"] == "onnx")
     assert profile["supported"]["forward"]

@@ -19,7 +19,7 @@ import psutil
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from callmd.common import VERSION, atomic_json, file_sha
+from deeptrainer.common import VERSION, atomic_json, file_sha
 
 RATE, SECONDS, WARMUP, ACTIONS = 20, 60, 10, 100
 SIZE, TILE, CACHE_LIMIT = 8192, 64, 128 << 20
@@ -90,7 +90,7 @@ def run(path, report):
     from PySide6.QtCore import QEvent, QObject, QTimer, Qt
     from PySide6.QtGui import QImage, QPixmap
     from PySide6.QtWidgets import QApplication, QWidget, QHBoxLayout, QLabel, QVBoxLayout
-    from callmd.canvas import Canvas
+    from deeptrainer.canvas import Canvas
 
     data = matrix(path)
     app = QApplication([])
@@ -252,11 +252,11 @@ def main():
     external = os.environ.get("DEEPTRAINER_BUILD_DIR")
     if sys.platform == "darwin" and not external:
         parser.error("Set DEEPTRAINER_BUILD_DIR to your build directory")
-    report = dict(schema="CALLMD.LARGE/1", version=VERSION, profile=profile(),
+    report = dict(schema="DEEPTRAINER.LARGE/1", version=VERSION, profile=profile(),
                   utc=datetime.now(timezone.utc).isoformat(),
                   method="Native Canvas command to first viewport paint return. No compositor or panel latency measurement.",
                   files={name: file_sha(ROOT / name) for name in
-                         ("callmd/graph.py", "callmd/canvas.py", "scripts/large.py")})
+                         ("deeptrainer/graph.py", "deeptrainer/canvas.py", "scripts/large.py")})
     with tempfile.TemporaryDirectory(prefix="large-", dir=external) as folder:
         run(Path(folder) / "matrix.f32", report)
     timings = sorted(a["ms"] for a in report["attempts"])

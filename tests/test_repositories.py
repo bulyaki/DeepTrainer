@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from callmd import repositories
+from deeptrainer import repositories
 
 
 @pytest.fixture

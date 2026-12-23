@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from callmd import ijepa
+from deeptrainer import ijepa
 
 
 def context(memory=64 << 20):

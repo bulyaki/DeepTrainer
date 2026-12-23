@@ -10,8 +10,8 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 import pytest
 from PySide6.QtWidgets import QApplication
-from callmd.desktop import Window,style
-from callmd.workspace import Project, TERMINAL
+from deeptrainer.desktop import Window,style
+from deeptrainer.workspace import Project, TERMINAL
 
 
 def wait(predicate,timeout=50):
@@ -104,7 +104,7 @@ def test_live_proposal_approval_analysis_and_scope(panel):
 
 def test_hub_search_grant_and_pinned_files(panel, monkeypatch):
     from urllib.parse import parse_qs, urlsplit
-    from callmd import hub
+    from deeptrainer import hub
 
     paths = []
     revision = "a" * 40
@@ -219,7 +219,7 @@ def test_desktop_bound_sources_and_approval_integrity(panel):
 
 
 def test_research_instruments_and_scoped_figures(panel):
-    from callmd.studio import TOOLS,followup
+    from deeptrainer.studio import TOOLS,followup
     session = panel.bridge.session
     w = panel.window
     catalog = session.catalog()
@@ -265,7 +265,7 @@ def test_research_instruments_and_scoped_figures(panel):
 
 
 def test_model_lab_scoped_graph_and_figures(panel):
-    from callmd.integration_ui import ACTIONS
+    from deeptrainer.integration_ui import ACTIONS
     w = panel.window
     session = panel.bridge.session
     catalog = session.catalog()

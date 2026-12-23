@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd import experiments as exp
-from callmd.common import fixture
+from deeptrainer import experiments as exp
+from deeptrainer.common import fixture
 
 
 def ctx(root):

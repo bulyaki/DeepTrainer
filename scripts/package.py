@@ -22,7 +22,7 @@ import uuid
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from callmd.common import VERSION, VECTORS, file_sha, digest
+from deeptrainer.common import VERSION, VECTORS, file_sha, digest
 from scripts.build_native import build as build_native
 
 NOTICES = ROOT / "scripts/packaging/notices"
@@ -127,7 +127,7 @@ def build_inventory(folder, public, crates):
     missing = [r["name"] for r in inventory if not r["notices"]]
     if missing and public:
         raise RuntimeError(f"Missing notices for {missing}")
-    code = sorted((ROOT / "callmd").rglob("*.py")) + [ENTRY, Path(__file__), ROOT / "requirements.txt",
+    code = sorted((ROOT / "deeptrainer").rglob("*.py")) + [ENTRY, Path(__file__), ROOT / "requirements.txt",
                                                     WINDOWS_SETUP, *(ROOT / name for name in TERMS)]
     code.extend(sorted((ROOT/"native/src").rglob("*.rs")))
     code.extend(ROOT/p for p in ("native/Cargo.toml","native/Cargo.lock","native/build.rs",
@@ -135,7 +135,7 @@ def build_inventory(folder, public, crates):
     sources = {p.relative_to(ROOT).as_posix(): file_sha(p) for p in code}
     manifest = dict(version=VERSION, source=digest(sources), sources=sources, system=platform.platform(),
                     architecture=platform.machine(), public_candidate=public,
-                    sample={"name": "CALLMD-Test-Vectors.json", "sha256": file_sha(VECTORS),
+                    sample={"name": "DeepTrainer-Test-Vectors.json", "sha256": file_sha(VECTORS),
                             "redistribution": "reviewed" if public else "local development only"},
                     external_checkpoints="Excluded, including all Pythia revisions",
                     inventory_scope="Build environment including bundling tools, excluding pytest and transformers",
@@ -158,13 +158,13 @@ def build_inventory(folder, public, crates):
 
 def spec_text(folder, identity, runtime):
     """Use PyInstaller's standard PySide and torch hooks plus the worker modules."""
-    hidden = ["callmd." + path.stem for path in (ROOT / "callmd").glob("*.py") if path.stem != "__init__"]
-    hidden.append("_callmd_native")
+    hidden = ["deeptrainer." + path.stem for path in (ROOT / "deeptrainer").glob("*.py") if path.stem != "__init__"]
+    hidden.append("_deeptrainer_native")
     data = [(str(VECTORS), "requirements"), (str(folder), "release")]
     data.append((str(VECTORS), "addons/requirements"))
     for name in ("__init__", "native", "common", "worker", "models", "real", "inference",
                  "optional", "frameworks", "interpret_lab", "studies"):
-        data.append((str(ROOT/"callmd"/(name+".py")), "addons/callmd"))
+        data.append((str(ROOT/"deeptrainer"/(name+".py")), "addons/deeptrainer"))
     return f"""
 from pathlib import Path
 from PyInstaller.utils.hooks import copy_metadata
@@ -174,8 +174,8 @@ for distribution in {RESOURCES!r}:
 a = Analysis([{str(ENTRY)!r}], pathex=[{str(runtime)!r},{str(ROOT)!r}], datas=data,
              hiddenimports={sorted(hidden)!r}, excludes={EXCLUDE!r})
 modules = {{m[0] for m in a.pure}}
-if any(Path(item[1]).resolve().parent == Path({str(runtime)!r}).resolve() and Path(item[0]).stem == "_callmd_native" for item in a.binaries):
-    modules.add("_callmd_native")
+if any(Path(item[1]).resolve().parent == Path({str(runtime)!r}).resolve() and Path(item[0]).stem == "_deeptrainer_native" for item in a.binaries):
+    modules.add("_deeptrainer_native")
 missing = set({hidden!r}) - modules
 if missing:
     raise RuntimeError(f"Missing worker modules: {{missing}}")
@@ -194,16 +194,16 @@ app = BUNDLE(bundle, name="DeepTrainer.app", bundle_identifier="com.deeptrainer.
 def publisher(public):
     if not public:
         return None
-    if os.environ.get("CALLMD_SAMPLE_REVIEW_SHA256") != file_sha(VECTORS):
+    if os.environ.get("DEEPTRAINER_SAMPLE_REVIEW_SHA256") != file_sha(VECTORS):
         raise RuntimeError("A redistribution review matching the sample SHA-256 is required")
     if MAC:
-        identity = os.environ.get("CALLMD_MAC_IDENTITY", "")
+        identity = os.environ.get("DEEPTRAINER_MAC_IDENTITY", "")
         if not identity.startswith("Developer ID Application: "):
-            raise RuntimeError("Set CALLMD_MAC_IDENTITY to the full Developer ID Application name")
+            raise RuntimeError("Set DEEPTRAINER_MAC_IDENTITY to the full Developer ID Application name")
     else:
-        identity = os.environ.get("CALLMD_WINDOWS_THUMBPRINT", "")
+        identity = os.environ.get("DEEPTRAINER_WINDOWS_THUMBPRINT", "")
         if not re.fullmatch("[0-9a-fA-F]{40}", identity):
-            raise RuntimeError("Set CALLMD_WINDOWS_THUMBPRINT to the publisher certificate thumbprint")
+            raise RuntimeError("Set DEEPTRAINER_WINDOWS_THUMBPRINT to the publisher certificate thumbprint")
     return identity
 
 
@@ -219,12 +219,12 @@ def verify_candidate(product, identity, sign_windows=False):
         exe = product / "DeepTrainer.exe"
         if sign_windows:
             subprocess.run(["signtool", "sign", "/sha1", identity, "/fd", "SHA256", "/tr",
-                            os.environ["CALLMD_TIMESTAMP_URL"], "/td", "SHA256", exe], check=True)
+                            os.environ["DEEPTRAINER_TIMESTAMP_URL"], "/td", "SHA256", exe], check=True)
         subprocess.run(["signtool", "verify", "/pa", "/all", exe], check=True)
         actual = subprocess.check_output([
             "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-            "(Get-AuthenticodeSignature -LiteralPath $env:CALLMD_CANDIDATE).SignerCertificate.Thumbprint"
-        ], env={**os.environ, "CALLMD_CANDIDATE": str(exe)}, text=True).strip()
+            "(Get-AuthenticodeSignature -LiteralPath $env:DEEPTRAINER_CANDIDATE).SignerCertificate.Thumbprint"
+        ], env={**os.environ, "DEEPTRAINER_CANDIDATE": str(exe)}, text=True).strip()
         if actual.casefold() != identity.casefold():
             raise RuntimeError("Unexpected Windows publisher")
 
@@ -251,7 +251,7 @@ def windows_setup(dist, identity):
     shutil.copyfile(WINDOWS_SETUP, script)
     if identity:
         subprocess.run(["signtool", "sign", "/sha1", identity, "/fd", "SHA256", "/tr",
-                        os.environ["CALLMD_TIMESTAMP_URL"], "/td", "SHA256", script], check=True)
+                        os.environ["DEEPTRAINER_TIMESTAMP_URL"], "/td", "SHA256", script], check=True)
         subprocess.run(["signtool", "verify", "/pa", "/all", script], check=True)
     return script
 

@@ -1,13 +1,13 @@
 [package]
-name = "callmd-native"
-version = "0.8.0"
+name = "deeptrainer-native"
+version = "0.8.1"
 edition = "2021"
 rust-version = "1.94"
 publish = false
 license = "Apache-2.0"
 
 [lib]
-name = "_callmd_native"
+name = "_deeptrainer_native"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

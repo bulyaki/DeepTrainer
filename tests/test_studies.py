@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd import studies
-from callmd.common import atomic_json, canonical, digest, file_sha
-from callmd.workspace import Project, identifier, now
+from deeptrainer import studies
+from deeptrainer.common import atomic_json, canonical, digest, file_sha
+from deeptrainer.workspace import Project, identifier, now
 
 
 def context(project):
@@ -138,7 +138,7 @@ def test_otlp_local_preview_destination_binding_and_partial_success(runs, monkey
 
     with HTTPServer(("127.0.0.1", 0), Collector) as server:
         url = f"http://127.0.0.1:{server.server_port}/v1/traces"
-        monkeypatch.setenv("CALLMD_OTLP_ENDPOINT", url)
+        monkeypatch.setenv("DEEPTRAINER_OTLP_ENDPOINT", url)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

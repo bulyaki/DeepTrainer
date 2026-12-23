@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd import frameworks as f
+from deeptrainer import frameworks as f
 
 
 @pytest.fixture
@@ -48,9 +48,9 @@ def test_decoder_controls_and_corrupt_components(ctx):
 
 
 def test_real_pythia_greedy_decode(ctx):
-    path = Path(os.environ.get("CALLMD_TEST_PYTHIA", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real/143000"))
+    path = Path(os.environ.get("DEEPTRAINER_TEST_PYTHIA", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real/143000"))
     if not path.is_dir():
-        pytest.skip("Provide the local Pythia-70M training step 143000 fixture in CALLMD_TEST_PYTHIA")
+        pytest.skip("Provide the local Pythia-70M training step 143000 fixture in DEEPTRAINER_TEST_PYTHIA")
     pytest.importorskip("transformers")
     p = dict(model=str(path), prompt="The cat sat on the mat and the dog sat on the", max_new_tokens=3)
     result = f.generate(p, ctx)
@@ -62,9 +62,9 @@ def test_real_pythia_greedy_decode(ctx):
 
 
 def test_real_diffusion_determinism(ctx):
-    path = Path(os.environ.get("CALLMD_TEST_DIFFUSERS", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "tiny-sd"))
+    path = Path(os.environ.get("DEEPTRAINER_TEST_DIFFUSERS", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "tiny-sd"))
     if not path.is_dir():
-        pytest.skip("Provide a SafeTensors tiny Stable Diffusion directory in CALLMD_TEST_DIFFUSERS")
+        pytest.skip("Provide a SafeTensors tiny Stable Diffusion directory in DEEPTRAINER_TEST_DIFFUSERS")
     pytest.importorskip("diffusers")
     from PIL import Image
     p = dict(model=str(path), prompt="a red apple", steps=2, width=32, height=32, seed=17)

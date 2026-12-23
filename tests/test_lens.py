@@ -8,11 +8,11 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTableWidget
 
-from callmd.explorer import Explorer
-from callmd.inference import forward
-from callmd.insights import explore
-from callmd.lens import readings
-from callmd.models import inspect_model, load_model
+from deeptrainer.explorer import Explorer
+from deeptrainer.inference import forward
+from deeptrainer.insights import explore
+from deeptrainer.lens import readings
+from deeptrainer.models import inspect_model, load_model
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ def ctx():
 def test_logit_lens_matches_model_with_later_blocks_bypassed(ctx, family):
     path = ""
     if family == "pythia":
-        root = Path(os.environ.get("CALLMD_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
+        root = Path(os.environ.get("DEEPTRAINER_REAL_ROOT", Path(os.environ.get("DEEPTRAINER_BUILD_DIR", ".")) / "real"))
         if not (root / "143000" / "model.safetensors").is_file():
             pytest.skip("Pinned checkpoint absent")
         path = str(root / "143000")

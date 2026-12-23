@@ -10,8 +10,8 @@ import numpy as np
 import pytest
 from safetensors.numpy import save_file
 
-from callmd import common, models
-from callmd import tensors
+from deeptrainer import common, models
+from deeptrainer import tensors
 
 
 class _TestContext:

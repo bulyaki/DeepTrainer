@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from callmd.observatory import Observatory, _record
+from deeptrainer.observatory import Observatory, _record
 
 
 def stamp(second):

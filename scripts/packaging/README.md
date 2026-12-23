@@ -13,7 +13,7 @@ an unknown builder. Stop if the digests differ or the OS blocks execution.
 
 ## macOS on Apple silicon
 
-1. Compare the output of `shasum -a 256 DeepTrainer-0.8.0-arm64.dmg` to the
+1. Compare the output of `shasum -a 256 DeepTrainer-0.8.1-arm64.dmg` to the
    trusted image digest. Open the disk image.
 2. Drag DeepTrainer.app onto the Applications shortcut or into your own
    `~/Applications` directory. Preserve an older copy outside the target

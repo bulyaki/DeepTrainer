@@ -15,8 +15,8 @@ use std::net::Ipv4Addr;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
-const QUERY: &[u8] = b"CALLMD/1 FIND ";
-const REPLY: &[u8] = b"CALLMD/1 HERE ";
+const QUERY: &[u8] = b"DEEPTRAINER/1 FIND ";
+const REPLY: &[u8] = b"DEEPTRAINER/1 HERE ";
 const MAX_REPLY_LEN: usize = 192;
 const NONCE_LEN: usize = 32;
 const PIN_LEN: usize = 64;
@@ -239,15 +239,16 @@ mod tests {
         assert!(decode_reply(&max_port, VALID_NONCE, "127.0.0.1", "0.0.0.0/0").is_some());
 
         // Exact 192-byte limit accepted; 193 bytes rejected.
-        let nonce_42 = vec![b'a'; 42];
-        let pkt_192 = make_reply(&nonce_42, "65535", VALID_PIN, &max_name);
+        let overhead = make_reply(b"", "65535", VALID_PIN, &max_name).len();
+        let nonce_at_limit = vec![b'a'; MAX_REPLY_LEN - overhead];
+        let pkt_192 = make_reply(&nonce_at_limit, "65535", VALID_PIN, &max_name);
         assert_eq!(pkt_192.len(), 192);
-        assert!(decode_reply(&pkt_192, &nonce_42, "10.0.0.1", "10.0.0.0/8").is_some());
+        assert!(decode_reply(&pkt_192, &nonce_at_limit, "10.0.0.1", "10.0.0.0/8").is_some());
 
-        let nonce_43 = vec![b'a'; 43];
-        let pkt_193 = make_reply(&nonce_43, "65535", VALID_PIN, &max_name);
+        let nonce_over_limit = vec![b'a'; nonce_at_limit.len() + 1];
+        let pkt_193 = make_reply(&nonce_over_limit, "65535", VALID_PIN, &max_name);
         assert_eq!(pkt_193.len(), 193);
-        assert!(decode_reply(&pkt_193, &nonce_43, "10.0.0.1", "10.0.0.0/8").is_none());
+        assert!(decode_reply(&pkt_193, &nonce_over_limit, "10.0.0.1", "10.0.0.0/8").is_none());
     }
 
     #[test]
@@ -260,7 +261,7 @@ mod tests {
         assert!(decode_reply(&valid, b"", "192.168.1.5", "192.168.1.0/24").is_none());
         let empty_nonce_pkt = make_reply(b"", "8443", VALID_PIN, "node-1");
         assert!(decode_reply(&empty_nonce_pkt, b"", "192.168.1.5", "192.168.1.0/24").is_none());
-        let bad_header = format!("CALLMD/1 FIND {} 8443 {} node-1", "0".repeat(32), VALID_PIN);
+        let bad_header = format!("DEEPTRAINER/1 FIND {} 8443 {} node-1", "0".repeat(32), VALID_PIN);
         assert!(decode_reply(
             bad_header.as_bytes(),
             &[b'0'; 32],
@@ -292,7 +293,7 @@ mod tests {
         let extra_field = make_reply(VALID_NONCE, "8443", VALID_PIN, "node-1 extra");
         assert!(decode_reply(&extra_field, VALID_NONCE, "192.168.1.5", "192.168.1.0/24").is_none());
         let double_space = format!(
-            "CALLMD/1 HERE {}  8443 {} node-1",
+            "DEEPTRAINER/1 HERE {}  8443 {} node-1",
             "0".repeat(32),
             VALID_PIN
         );
@@ -303,7 +304,7 @@ mod tests {
             "192.168.1.0/24"
         )
         .is_none());
-        let missing_name = format!("CALLMD/1 HERE {} 8443 {}", "0".repeat(32), VALID_PIN);
+        let missing_name = format!("DEEPTRAINER/1 HERE {} 8443 {}", "0".repeat(32), VALID_PIN);
         assert!(decode_reply(
             missing_name.as_bytes(),
             &[b'0'; 32],
@@ -373,28 +374,28 @@ mod tests {
 
         // Invalid queries.
         assert!(encode_reply(
-            b"CALLMD/1 HERE 0123456789abcdef0123456789abcdef",
+            b"DEEPTRAINER/1 HERE 0123456789abcdef0123456789abcdef",
             8752,
             VALID_PIN,
             "box"
         )
         .is_none());
         assert!(encode_reply(
-            b"CALLMD/1 FIND 0123456789abcdef0123456789abcde",
+            b"DEEPTRAINER/1 FIND 0123456789abcdef0123456789abcde",
             8752,
             VALID_PIN,
             "box"
         )
         .is_none());
         assert!(encode_reply(
-            b"CALLMD/1 FIND 0123456789abcdef0123456789abcdef0",
+            b"DEEPTRAINER/1 FIND 0123456789abcdef0123456789abcdef0",
             8752,
             VALID_PIN,
             "box"
         )
         .is_none());
         assert!(encode_reply(
-            b"CALLMD/1 FIND 0123456789ABCDEF0123456789abcdef",
+            b"DEEPTRAINER/1 FIND 0123456789ABCDEF0123456789abcdef",
             8752,
             VALID_PIN,
             "box"

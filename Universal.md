@@ -5,11 +5,11 @@ Choose **Research → Model Lab** or press **Ctrl+Shift+L**. The operation selec
 ## Find, review and acquire a model
 
 1. Select **Hugging Face**. Try a task such as `text-generation`, a range such as `500M` to `2B`, and a library or format. Select **List files** and choose a checkpoint, shard index, GGUF or ONNX file. **Plan download** fills in the exact repository, commit and entry.
-2. Run the plan and check its files, license, size and hashes. If access is restricted, obtain access from the publisher, set `CALLMD_HF_TOKEN` or `HF_TOKEN` in the local launch environment and enable **Authenticated**. This affects explicitly authenticated Hub requests. Never enter tokens into the project, an MCP request or the search box.
+2. Run the plan and check its files, license, size and hashes. If access is restricted, obtain access from the publisher, set `DEEPTRAINER_HF_TOKEN` or `HF_TOKEN` in the local launch environment and enable **Authenticated**. This affects explicitly authenticated Hub requests. Never enter tokens into the project, an MCP request or the search box.
 3. Select **Review transfer** and then **Run** to download the snapshot. DeepTrainer verifies Git blob identities or LFS SHA-256 digests before publishing. Use the same plan ID to resume interrupted transfers. If a large checkpoint exceeds the project disk limit, review **Project → Budgets** and available storage before retrying.
 4. Choose **View architecture** or **Import checkpoint** for a compatible file. For a complete Diffusers pipeline, select `model_index.json` as the plan entry, then **Prepare image generation** for the downloaded directory. For ONNX choose **Inspect ONNX inputs** first. A valid download establishes file integrity. It cannot establish model quality or execution support.
 
-**Local model library** enumerates the managed cache. Enable **Verify** to reread managed files or specify a separate folder to discover local models. Set `CALLMD_LIBRARY` to an absolute path before launch to choose a different library root. Defaults are `~/Library/Application Support/DeepTrainer/Library` and `%LOCALAPPDATA%\DeepTrainer\Library`.
+**Local model library** enumerates the managed cache. Enable **Verify** to reread managed files or specify a separate folder to discover local models. Set `DEEPTRAINER_LIBRARY` to an absolute path before launch to choose a different library root. Defaults are `~/Library/Application Support/DeepTrainer/Library` and `%LOCALAPPDATA%\DeepTrainer\Library`.
 
 **Search other repositories** covers ModelScope and Civitai. Select a row, choose **Inspect selected files** and run the request. These providers supply discovery and metadata. Download plans currently use Hugging Face. A missing count or hash is unknown. ModelScope can return mutable branch names. Civitai uses version IDs, tag filters and approximate file sizes. Provider access depends on region and account permissions.
 
@@ -23,7 +23,7 @@ A Wan diffusion checkpoint can expose blocks, cross-attention, self-attention an
 
 ## Run a framework
 
-**Framework availability** lists detected versions, providers, devices and supported classes. ONNX Runtime and the native research decoder are available in desktop builds. The heavier adapters can run in a separate, trusted 64-bit Python 3.12 environment matching the platform. Use [the pinned research dependencies](requirements-research.txt) to prepare that environment. For example, with a dedicated environment active, run `python -m pip install -r requirements-research.txt`. Choose **Research → Research environment** and select its interpreter, then restart the application. Alternatively set `CALLMD_RESEARCH_PYTHON` to its absolute executable path before starting DeepTrainer. An explicit environment variable takes priority. Only the operator chooses the executable.
+**Framework availability** lists detected versions, providers, devices and supported classes. ONNX Runtime and the native research decoder are available in desktop builds. The heavier adapters can run in a separate, trusted 64-bit Python 3.12 environment matching the platform. Use [the pinned research dependencies](requirements-research.txt) to prepare that environment. For example, with a dedicated environment active, run `python -m pip install -r requirements-research.txt`. Choose **Research → Research environment** and select its interpreter, then restart the application. Alternatively set `DEEPTRAINER_RESEARCH_PYTHON` to its absolute executable path before starting DeepTrainer. An explicit environment variable takes priority. Only the operator chooses the executable.
 
 | Tool | Inputs and interpretation |
 |---|---|
@@ -50,11 +50,11 @@ Use **Split planner** and **Network → Network inference** to place, pair, depl
 
 | Service | Root setting |
 |---|---|
-| ComfyUI | `CALLMD_COMFYUI_URL` |
-| vLLM | `CALLMD_VLLM_URL` |
-| SGLang | `CALLMD_SGLANG_URL` |
-| exo | `CALLMD_EXO_URL` |
-| GPUStack | `CALLMD_GPUSTACK_URL` |
+| ComfyUI | `DEEPTRAINER_COMFYUI_URL` |
+| vLLM | `DEEPTRAINER_VLLM_URL` |
+| SGLang | `DEEPTRAINER_SGLANG_URL` |
+| exo | `DEEPTRAINER_EXO_URL` |
+| GPUStack | `DEEPTRAINER_GPUSTACK_URL` |
 
 Use an HTTPS root without a path, query or embedded credentials. For an unauthenticated local service an HTTP loopback root such as `http://127.0.0.1:8188` is supported. Optional per-server tokens use the same name ending in `_TOKEN` instead of `_URL`. A missing metrics endpoint is reported separately from an empty model inventory. Cancelling a client request cannot guarantee that a remote engine has stopped. DeepTrainer never sends an indiscriminate ComfyUI interrupt.
 
@@ -62,7 +62,7 @@ Use an HTTPS root without a path, query or embedded credentials. For an unauthen
 
 Use **Compare experiments** to select completed runs. Inspect values and units against the baseline, missing entries and incompatible units. To repeat an experiment locally, reopen its settings, review the inputs and run again. **Export study and notebook** creates a checksum manifest, selected metrics and controls, Jupyter notebook and OpenTelemetry data in the run's bundle directory. **Verify bundle** checks the saved files and distinguishes project changes from bundle corruption. The notebook reanalyzes exported results. It does not fetch the model or re-execute the original jobs.
 
-**Track experiments** defaults to offline operation. MLflow writes a local store, Weights & Biases creates an offline run, and OTLP prepares a trace payload. For deliberate publication, configure the appropriate endpoint before launch, enter that exact address as the destination and enable **Online**. The settings are `CALLMD_MLFLOW_TRACKING_URI`, `CALLMD_WANDB_BASE_URL` and `CALLMD_OTLP_ENDPOINT`. Give OTLP the full HTTP trace receiver path. Keep provider credentials in the operator environment. Exported controls and metrics are restricted. Review the bundle and destination before sharing.
+**Track experiments** defaults to offline operation. MLflow writes a local store, Weights & Biases creates an offline run, and OTLP prepares a trace payload. For deliberate publication, configure the appropriate endpoint before launch, enter that exact address as the destination and enable **Online**. The settings are `DEEPTRAINER_MLFLOW_TRACKING_URI`, `DEEPTRAINER_WANDB_BASE_URL` and `DEEPTRAINER_OTLP_ENDPOINT`. Give OTLP the full HTTP trace receiver path. Keep provider credentials in the operator environment. Exported controls and metrics are restricted. Review the bundle and destination before sharing.
 
 ## MCP
 

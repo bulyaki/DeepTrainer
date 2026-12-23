@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from callmd import library, models
-from callmd.worker import Cancelled
+from deeptrainer import library, models
+from deeptrainer.worker import Cancelled
 
 _REVISION = "a" * 40
 _SECRET = "hf_private"
@@ -32,8 +32,8 @@ class Response(BytesIO):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("CALLMD_LIBRARY", str(tmp_path / "models"))
-    monkeypatch.delenv("CALLMD_HF_TOKEN", raising=False)
+    monkeypatch.setenv("DEEPTRAINER_LIBRARY", str(tmp_path / "models"))
+    monkeypatch.delenv("DEEPTRAINER_HF_TOKEN", raising=False)
     monkeypatch.delenv("HF_TOKEN", raising=False)
     contents = {
         "config.json": b"{}",
@@ -210,7 +210,7 @@ def test_authenticated_access_and_redirects(env, monkeypatch):
     args = dict(env.arguments, authenticated=True)
     with pytest.raises(ValueError, match="HF_TOKEN"):
         library.plan(args, env.context)
-    monkeypatch.setenv("CALLMD_HF_TOKEN", _SECRET)
+    monkeypatch.setenv("DEEPTRAINER_HF_TOKEN", _SECRET)
     p = library.plan(args, env.context)
     assert _SECRET not in json.dumps(p)
     assert all(h["Authorization"] == "Bearer " + _SECRET for _, h in env.calls)
