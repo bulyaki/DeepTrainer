@@ -1,0 +1,20 @@
+# Optional isolated Python 3.12 environment for CALLMD research operations.
+torch==2.9.1
+torchvision==0.24.1
+transformers==4.57.3
+diffusers==0.37.1
+accelerate==1.16.0
+pillow==13.0.0
+numpy==2.2.6
+safetensors==0.6.2
+tokenizers==0.22.1
+nnsight==0.8.4
+transformer-lens==3.2.1
+mlflow-skinny==3.19.0
+wandb==0.32.0
+nbformat==5.11.1
+nbclient==0.11.0
+ipykernel==7.4.0
+onnx==1.24.0
+onnxruntime==1.32.0
+psutil==7.2.2

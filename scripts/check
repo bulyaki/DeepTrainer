@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+export OMP_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+exec "$(dirname "$0")/run" --check "$@"

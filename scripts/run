@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+: "${DEEPTRAINER_BUILD_DIR:? Set DEEPTRAINER_BUILD_DIR to an absolute directory outside the checkout}"
+mkdir -p "$DEEPTRAINER_BUILD_DIR"
+runtime=$(python scripts/build_native.py "$DEEPTRAINER_BUILD_DIR")
+export PYTHONPATH="$PWD:$runtime${PYTHONPATH:+:$PYTHONPATH}"
+if [ "${1:-}" = "--check" ]; then
+    shift
+    exec python -m pytest -p no:cacheprovider -q "$@"
+fi
+exec python -m callmd "$@"

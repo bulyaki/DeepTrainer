@@ -1,0 +1,11 @@
+# Contributing to DeepTrainer Community
+
+Use a GitHub issue for feature proposals and reproducible defects. Follow the [security process](SECURITY.md) for vulnerabilities or private data. For behaviour changes, describe the user problem, the relevant operation and the expected result. A small issue or pull request is enough for a small change.
+
+1. Follow [Run from source](README.md#run-from-source). Create a topic branch from main. Record the source revision and platform. Leave generated environments and build products outside Git.
+2. Use the smallest suitable boundary. A data-only analysis recipe can use the [versioned plugin contract](Plugins.md). Implement new native or Python operations with explicit input validation, bounded work, a deterministic example and useful progress, cancellation and error handling. Keep the desktop, Python SDK and scoped research MCP consistent. Review grants and disclosed output fields when adding data.
+3. Add a focused check for observable behaviour. Use synthetic inputs or the embedded example. Run the affected tests with `python -m pytest -p no:cacheprovider -q tests/test_plugins.py` or substitute the appropriate test module. For UI changes, exercise the real workflow and attach a sanitised screenshot when useful.
+4. Cite sources and describe assumptions for research methods. Record the model revision, precision, inputs, baseline, tolerance and measured failure cases. Label estimates separately from observations. Obtain permission for any third-party contribution and preserve its notices. Original contributions are submitted under [Apache 2.0](LICENSE) unless explicitly agreed otherwise.
+5. Open a draft pull request with scope, risks, compatibility, tests, skipped checks and rollback. A maintainer reviews the evidence and decides whether to merge. Changes to project storage, client protocols or plugin formats need a compatibility example and a migration path. Maintainers record decisions on the issue and tag release candidates only after the applicable gates pass.
+
+Do not commit private weights, captures, deployment inventories, customer prompts, absolute personal paths or credentials. Research, local clients and public interfaces must keep working independently.

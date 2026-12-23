@@ -1,0 +1,17 @@
+[
+  {
+    "step": 141000,
+    "revision": "fe74794518a27d7180e0e6305d41dcc5d02e82d6296cac53f77da070c1f4245f",
+    "score": -0.1019287109375
+  },
+  {
+    "step": 142000,
+    "revision": "8994aab54e7fd67a92d2a9a0b26be3ebe1294217d38cea4f13ecb6a5ed947e4e",
+    "score": 0.0921630859375
+  },
+  {
+    "step": 143000,
+    "revision": "d680424f40a2d12dfc054941874952ea2570c4c6d1701fff956a2f2410d8aafd",
+    "score": 0.2855224609375
+  }
+]

@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local research data and native build products
+*.callmd/
+*.safetensors
+*.gguf
+*.onnx
+*.ckpt
+*.pt
+*.pth
+*.pyd
+*.dylib
+*.pem
+*.key
+.DS_Store
+native/target/
