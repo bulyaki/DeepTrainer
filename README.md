@@ -4,11 +4,36 @@ DeepTrainer is an open-source desktop application and Python framework for study
 
 This preview is distributed as source under [Apache 2.0](LICENSE). It targets Apple silicon Macs and 64-bit Windows PCs. The built-in TINY model runs offline after setup. You can use the desktop and SDK without a service account. Signed installers and pretrained checkpoints are outside this preview.
 
+## Install the desktop application
+
+Both packages build the native extension locally and install the Python dependencies into an isolated environment. The initial download includes PyTorch and Qt. Run `deeptrainer` to open the desktop. For SDK development, follow [Run from source](#run-from-source).
+
+### Homebrew on Apple silicon
+
+Install the Xcode Command Line Tools first. The [Homebrew formula](https://github.com/bulyaki/homebrew-tap/blob/main/Formula/deeptrainer.rb) declares Python 3.12, Rust and uv as dependencies.
+
+```sh
+brew install bulyaki/tap/deeptrainer
+deeptrainer --version
+deeptrainer
+```
+
+### Scoop on Windows x64
+
+Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++**, including the MSVC x64 tools and a Windows SDK. Skip the first command if you already added the bucket. The [Scoop manifest](https://github.com/bulyaki/scoop-bucket/blob/main/bucket/deeptrainer.json) uses Rust and uv from the main bucket.
+
+```powershell
+scoop bucket add bulyaki https://github.com/bulyaki/scoop-bucket
+scoop install bulyaki/deeptrainer
+deeptrainer --version
+deeptrainer
+```
+
 ## Upgrading from 0.8.0
 
 This preview changes the Python package, project format and network protocol. Keep the [0.8.0 source](https://github.com/bulyaki/DeepTrainer/tree/v0.8.0) and your original project folders together if you need to revisit earlier runs.
 
-1. Rebuild the native extension using the instructions below. Launch with `python -m deeptrainer` and update SDK imports to `deeptrainer`.
+1. Install the new desktop package or rebuild the native extension using the instructions below. For source builds, launch with `python -m deeptrainer` and update SDK imports to `deeptrainer`.
 2. Use the `DEEPTRAINER_` prefix for project settings such as `DEEPTRAINER_LIBRARY`, `DEEPTRAINER_RESEARCH_PYTHON` and `DEEPTRAINER_HF_TOKEN`. The [Model Lab guide](Universal.md) lists optional services.
 3. Start a new project and import the original model files. The default project is `Research.deeptrainer`. Earlier project journals are protected from writes. Renaming a folder cannot convert its run identifiers or exported data.
 4. Update all network clients together. Regenerate saved plans and exports and update [plugin manifests](Plugins.md) to `DEEPTRAINER.analysis/1`.

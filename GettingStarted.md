@@ -1,6 +1,6 @@
 # Your first DeepTrainer experiment
 
-After [building from source](README.md#run-from-source), run `python -m deeptrainer` in the checkout. DeepTrainer uses `Research.deeptrainer` for the default project. For existing work, see [upgrading from 0.8.0](README.md#upgrading-from-080).
+After [installing with Homebrew or Scoop](README.md#install-the-desktop-application), run `deeptrainer`. If you [built from source](README.md#run-from-source), run `python -m deeptrainer` in the checkout. DeepTrainer uses `Research.deeptrainer` for the default project. For existing work, see [upgrading from 0.8.0](README.md#upgrading-from-080).
 
 The first normal launch opens a local project and the **Getting started** guide. Reopen it from **Help → Getting started**. Closing the guide leaves the project open. The guide waits for the local worker, and opening it never contacts a model service.
 
