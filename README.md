@@ -1,12 +1,43 @@
 # DeepTrainer 0.8.1 Community Research Preview
 
-DeepTrainer is an open-source desktop application and Python framework for studying how neural networks make predictions. Inspect a transformer, change one component and compare the result with the original run. You can also compare checkpoints, study image and video representations, and split supported models across computers.
+[![CI](https://github.com/bulyaki/DeepTrainer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bulyaki/DeepTrainer/actions/workflows/ci.yml)
 
-This preview is distributed as source under [Apache 2.0](LICENSE). It targets Apple silicon Macs and 64-bit Windows PCs. The built-in TINY model runs offline after setup. You can use the desktop and SDK without a service account. Signed installers and pretrained checkpoints are outside this preview.
+DeepTrainer is an open-source desktop application and Python framework for studying how neural networks make predictions. You can follow a token through a transformer, switch off an attention head and measure how the next-token probabilities change.
+
+**[Try the interactive playground](https://deeptrainer.com/#playground)** · [Install the desktop app](#install-the-desktop-application) · [Run from source](#run-from-source) · [Python SDK](#python-sdk)
+
+The playground runs TINY, a two-layer teaching transformer, entirely in your browser. Start with `1 3 7` and select **Layer 1, head 2 off**. The probability of token `7` falls from 15.49% to 14.09%. Change the input to see whether the same head still matters. No installation or account is required.
+
+## What changes when you switch off one attention head?
+
+Given “The cat sat on the mat and the dog sat on the”, Pythia-70M predicts **“mat”** with 19.92% probability. When we zeroed the output of layer 3, head 2 at every position, “mat” fell to 5.55% and **“floor”** became the most likely continuation at 18.03%.
+
+[![DeepTrainer showing Pythia-70M’s six layers and next-token probabilities with all heads active](docs/screenshots/pythia.png)](https://raw.githubusercontent.com/bulyaki/DeepTrainer/main/docs/screenshots/pythia.png)
+
+These results are specific to this prompt. [Explore all 49 recorded runs and download the reproduction script](https://deeptrainer.com/#method), or [repeat the experiment with TINY in Python](examples/head_ablation.py).
+
+## More desktop experiments
+
+| Context in 3D | JEPA Lab |
+| --- | --- |
+| [![A 3D projection of 980 token representations with “that” and its neighbours selected](docs/screenshots/context.png)](https://raw.githubusercontent.com/bulyaki/DeepTrainer/main/docs/screenshots/context.png) | [![I-JEPA analysing Earth with nine masked patches, eight feature groups and a layer similarity matrix](docs/screenshots/jepa.png)](https://raw.githubusercontent.com/bulyaki/DeepTrainer/main/docs/screenshots/jepa.png) |
+| Select a token in the 3D projection and compare its neighbours in Pythia’s original 512-dimensional space. | Mask part of an image and compare how I-JEPA represents the remaining patches across layers. |
+
+Click any screenshot for the full image. [See more screenshots](https://deeptrainer.com/#screenshots), including checkpoint comparisons, training runs and the distributed inference timeline.
+
+The JEPA example uses [The Blue Marble](https://science.nasa.gov/resource/the-blue-marble/) by the Apollo 17 crew, NASA Johnson Space Center, and [Meta’s I-JEPA ViT-H/14](https://huggingface.co/facebook/ijepa_vith14_1k).
 
 ## Install the desktop application
 
-Both packages build the native extension locally and install the Python dependencies into an isolated environment. The initial download includes PyTorch and Qt. Run `deeptrainer` to open the desktop. For SDK development, follow [Run from source](#run-from-source).
+This [Apache 2.0](LICENSE) preview ships as source. Both packages compile the Rust extension locally and install Python dependencies, including PyTorch and Qt, in an isolated environment. After setup, TINY runs offline. Signed installers and pretrained checkpoints are not included.
+
+| Platform | Support in 0.8.1 |
+| --- | --- |
+| macOS on Apple silicon | [Homebrew](#homebrew-on-apple-silicon) or source build. Requires Xcode Command Line Tools. |
+| Windows x64 | [Scoop](#scoop-on-windows-x64) or source build. Requires MSVC and a Windows SDK. Zooming large graphs may briefly pause the UI. |
+| Linux, Intel Macs and Windows on Arm | No tested installation path or supported package in this preview. The [browser playground](https://deeptrainer.com/#playground) is available without the desktop app. |
+
+For SDK development, follow [Run from source](#run-from-source).
 
 ### Homebrew on Apple silicon
 
@@ -87,7 +118,7 @@ python examples/tiny_reference.py
 python scripts/benchmark.py --runs 5
 ```
 
-On the reference input, removing layer 0, head 1 lowers the probability of token 7 from 15.49% to 14.09%. Token 7 remains the most likely next token. The second script independently reconstructs the 1,448 synthetic weights and five reference arrays. The benchmark includes the worker and project overhead. TINY has no text vocabulary. Use a trained checkpoint and independent inputs to study learned behaviour.
+The Python example numbers layers and heads from zero. On the reference input, removing layer 0, head 1 lowers the probability of token 7 from 15.49% to 14.09%. Token 7 remains the most likely next token. The second script independently reconstructs the 1,448 synthetic weights and five reference arrays. The benchmark includes the worker and project overhead. TINY has no text vocabulary. Use a trained checkpoint and independent inputs to study learned behaviour.
 
 ## Guides
 

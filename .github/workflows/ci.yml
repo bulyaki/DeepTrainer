@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install Rust
+        run: rustup toolchain install 1.94.0 --profile minimal --no-self-update
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Build and import the native extension
+        env:
+          RUSTUP_TOOLCHAIN: '1.94.0'
+        run: python scripts/build_native.py "${{ runner.temp }}"
+      - name: Test the native library
+        env:
+          RUSTUP_TOOLCHAIN: '1.94.0'
+          PYO3_PYTHON: ${{ steps.python.outputs.python-path }}
+          CARGO_HOME: ${{ runner.temp }}/cargo
+          CARGO_TARGET_DIR: ${{ runner.temp }}/target
+        run: cargo test --locked --manifest-path native/Cargo.toml --release --lib -j4
+
+      - name: Reproduce the TINY reference arrays
+        run: python examples/tiny_reference.py
+      - name: Test inference, tensor inspection, experiments and the desktop explorer
+        env:
+          DEEPTRAINER_BUILD_DIR: ${{ runner.temp }}
+          PYTHONPATH: ${{ github.workspace }}${{ runner.os == 'Windows' && ';' || ':' }}${{ runner.temp }}/python
+          QT_QPA_PLATFORM: offscreen
+          HF_HUB_OFFLINE: '1'
+          OMP_NUM_THREADS: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+        run: >-
+          python -m pytest -p no:cacheprovider -q -rs
+          tests/test_inference.py tests/test_tensors.py tests/test_experiments.py
+          tests/test_desktop.py::test_explore_model_and_behavior
