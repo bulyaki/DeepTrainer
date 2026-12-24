@@ -8,7 +8,7 @@ Ship one self-contained application on Apple silicon. A user can run research lo
 
 **DT-01-R2** Declare App Sandbox, outgoing and incoming network, local-network purpose and Bonjour types. Limit writable user storage to selected files and directories and persist library access with bookmarks.
 
-**DT-01-R3** Keep local MCP and worker access opt-in and revocable. Quit must close listeners and child processes. Signing must use supplied application and installer identities, provisioning and an explicit version.
+**DT-01-R3** Keep local MCP and worker access opt-in and revocable. Quit must close listeners and child processes. Signing must use supplied application and installer identities, an explicit version and a matching profile for TestFlight or restricted capabilities. The Store-only path may omit the profile when limited to unrestricted App Sandbox entitlements.
 
 ## Implementation order
 
@@ -24,7 +24,7 @@ Ship one self-contained application on Apple silicon. A user can run research lo
 
 **Process boundaries.** Use a private pipe for placement measurements so the sandbox does not depend on a named semaphore. Termination must interrupt a pending measurement and release the channel. Bind research HTTP only after local activation. Run the packaged exercise with a fresh project and compare the inventory after signing.
 
-**Verification.** Use `tests/test_store_runtime.py`, `tests/test_placement.py` and `tests/test_mac_store.py`. Follow the [build and signing sequence](../../scripts/packaging/mac-store.md) for the arm64 macOS 14+ candidate. Reject a mismatched distribution profile before creating an installer. Preserve the previous candidate if a build fails.
+**Verification.** Use `tests/test_store_runtime.py`, `tests/test_placement.py` and `tests/test_mac_store.py`. Follow the [build and signing sequence](../../scripts/packaging/mac-store.md) for the arm64 macOS 14+ candidate. Reject a mismatched distribution profile before creating an installer. The explicit Store-only alternative must reject any unreviewed entitlement and require the same signing team. Preserve the previous candidate if a build fails.
 
 ## Acceptance
 

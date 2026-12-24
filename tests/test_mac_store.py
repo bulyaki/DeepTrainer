@@ -75,3 +75,22 @@ def test_payload_rejects_missing_or_changed_notices(tmp_path):
     package.write_json(release / "inventory.json", inventory)
     with pytest.raises(ValueError, match="Missing notices"):
         mac_store.verify_payload(tmp_path, inventory, args)
+
+
+def test_store_only_signing_requires_matching_team_and_sandbox_only(tmp_path, monkeypatch):
+    args = Namespace(application="Apple Distribution: Example (ABCDE12345)",
+                     installer="3rd Party Mac Developer Installer: Example (ABCDE12345)",
+                     release=True, bundle_id="com.example.research", build="7",
+                     profile=None, app_store_only=True)
+    monkeypatch.setenv("DEEPTRAINER_SAMPLE_REVIEW_SHA256", package.file_sha(mac_store.VECTORS))
+    assert mac_store.signing(args, tmp_path) == mac_store.CAPABILITIES
+    args.app_store_only = False
+    with pytest.raises(ValueError, match="explicit"):
+        mac_store.signing(args, tmp_path)
+    args.app_store_only = True
+    args.installer = "3rd Party Mac Developer Installer: Other (12345ABCDE)"
+    with pytest.raises(ValueError, match="team"):
+        mac_store.signing(args, tmp_path)
+    monkeypatch.setitem(mac_store.CAPABILITIES, "com.apple.developer.icloud-services", ["CloudKit"])
+    with pytest.raises(ValueError, match="entitlements"):
+        mac_store.signing(args, tmp_path)

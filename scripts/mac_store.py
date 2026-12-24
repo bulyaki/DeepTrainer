@@ -58,18 +58,31 @@ def profile_grants(profile, bundle):
 
 
 def signing(args, stage):
+    store_only = getattr(args, "app_store_only", False)
     if not args.release:
-        if args.application or args.installer or args.profile:
+        if args.application or args.installer or args.profile or store_only:
             raise ValueError("Signing inputs require --release")
         return CAPABILITIES.copy()
-    if not args.build or not args.bundle_id or not args.profile:
-        raise ValueError("Release requires an explicit --build, --bundle-id and --profile")
+    if not args.build or not args.bundle_id or bool(args.profile) == store_only:
+        raise ValueError("Release requires explicit --build, --bundle-id and either --profile or --app-store-only")
     if not (args.application or "").startswith(("Apple Distribution: ", "3rd Party Mac Developer Application: ")):
         raise ValueError("Supply the full Mac App Store application signing identity")
     if not (args.installer or "").startswith("3rd Party Mac Developer Installer: "):
         raise ValueError("Supply the full Mac App Store installer signing identity")
     if os.environ.get("DEEPTRAINER_SAMPLE_REVIEW_SHA256") != file_sha(VECTORS):
         raise ValueError("Sample redistribution review is missing or out of date")
+    if store_only:
+        # TN3125 permits unprofiled App Store distribution for these sandbox
+        # capabilities. A new entitlement must be reviewed before using this path.
+        allowed = {"com.apple.security.app-sandbox", "com.apple.security.network.client",
+                   "com.apple.security.network.server", "com.apple.security.files.user-selected.read-write",
+                   "com.apple.security.files.bookmarks.app-scope"}
+        if CAPABILITIES != dict.fromkeys(allowed, True):
+            raise ValueError("Unreviewed entitlements require a provisioning profile")
+        team = re.search(r"\(([A-Z0-9]{10})\)$", args.application)
+        if not team or not args.installer.endswith(team.group()):
+            raise ValueError("Signing identities must belong to the same team")
+        return CAPABILITIES.copy()
     target = stage / "embedded.provisionprofile"
     shutil.copyfile(args.profile, target)
     profile = plistlib.loads(subprocess.check_output(["/usr/bin/security", "cms", "-D", "-i", target]))
@@ -129,7 +142,7 @@ def seal(app, stage, args, grants):
                     CFBundleVersion=args.build or "1")
     info.write_bytes(plistlib.dumps(metadata))
     package.write_json(resources / "DeepTrainerStore.json", {"store": "mac"})
-    if args.release:
+    if args.profile:
         shutil.copyfile(stage / "embedded.provisionprofile", contents / "embedded.provisionprofile")
     entitlements = stage / "DeepTrainer.entitlements"
     entitlements.write_bytes(plistlib.dumps(grants))
@@ -173,6 +186,14 @@ def verify_signature(app, stage, args, grants):
         raise ValueError("Unexpected signed entitlements")
     if args.release:
         package.verify_candidate(app, args.application)
+        if args.app_store_only:
+            details = subprocess.check_output([CODESIGN, "-dv", "--verbose=4", app],
+                                              text=True, stderr=subprocess.STDOUT)
+            team = args.application.rsplit("(", 1)[1][:-1]
+            if ("TeamIdentifier=" + team not in details.splitlines()
+                    or (app / "Contents/embedded.provisionprofile").exists()):
+                raise ValueError("Unexpected team or embedded profile in Store-only build")
+            return
         profile = plistlib.loads(subprocess.check_output(
             ["/usr/bin/security", "cms", "-D", "-i", app / "Contents/embedded.provisionprofile"]))
         subprocess.run([CODESIGN, "-d", "--extract-certificates=codesign", app], cwd=stage, check=True)
@@ -196,7 +217,10 @@ def main():
     cli.add_argument("--release", action="store_true", help="Require App Store signing and create a pkg")
     cli.add_argument("--build", help="Positive integer CFBundleVersion")
     cli.add_argument("--bundle-id", help="Registered explicit bundle identifier")
-    cli.add_argument("--profile", type=Path, help="Mac App Store distribution .provisionprofile")
+    profiles = cli.add_mutually_exclusive_group()
+    profiles.add_argument("--profile", type=Path, help="Mac App Store distribution .provisionprofile")
+    profiles.add_argument("--app-store-only", action="store_true",
+                          help="Sign with sandbox entitlements only, unsuitable for TestFlight")
     cli.add_argument("--application", help="Full application certificate name")
     cli.add_argument("--installer", help="Full installer certificate name")
     args = cli.parse_args()

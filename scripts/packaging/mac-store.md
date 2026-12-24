@@ -44,12 +44,15 @@ revocation and quit. Record the tested OS versions and package identity.
 
 ## Signed installer
 
-Configure the registered bundle identifier, App Store distribution provisioning
-profile, full application and installer identity names in the local keychain,
+Configure the registered bundle identifier, full application and installer
+identity names in the local keychain,
 and a new positive integer build number. The marketing version comes from
 `deeptrainer.common.VERSION`. Set `DEEPTRAINER_SAMPLE_REVIEW_SHA256` to the
 approved digest from the redistribution review. Keep the profile, credentials
 and review records outside the checkout.
+
+For TestFlight, always supply a matching Mac App Store distribution profile.
+The default release path requires one.
 
 ```sh
 "$PYTHON" scripts/mac_store.py "$BUILD_ROOT" --release \
@@ -57,11 +60,22 @@ and review records outside the checkout.
   --application "$APPLICATION_IDENTITY" --installer "$INSTALLER_IDENTITY"
 ```
 
-The build checks the profile, team, certificate, entitlements, license files,
+For a Mac App Store submission that does not use TestFlight, replace
+`--profile "$PROFILE"` with `--app-store-only`. This option requires the
+reviewed sandbox entitlement set and a matching application and installer
+team. It omits the embedded profile and restricted application identifiers.
+Do not use it if the app needs restricted capabilities. See
+[Apple TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles).
+
+The build checks the supplied profile when present, team, certificate, entitlements, license files,
 sample, source digests and signed application. It creates a component package
 for /Applications and verifies the installer signer. Retain the printed package
 digest and the embedded `Contents/Resources/release/inventory.json` with the
 qualification records. Missing signing inputs fail the release.
+
+For Transporter, select the signed `.pkg` printed by the build. The ad hoc
+sandbox test app is only for local testing. Confirm the app record matches the
+bundle identifier and the build number is unused before delivery.
 
 Separately validate the installer with Apple's submission tools, review third-party
 distribution terms, complete the privacy declarations and set the price to **Free**
