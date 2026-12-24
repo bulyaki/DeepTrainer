@@ -38,6 +38,8 @@ INFO = {
     "CFBundleShortVersionString": VERSION,
 }
 CODESIGN = "/usr/bin/codesign"
+TORCH_HELPER = "Contents/Frameworks/torch/bin/torch_shm_manager"
+HELPER_GRANTS = {"com.apple.security.app-sandbox": True, "com.apple.security.inherit": True}
 
 
 def profile_grants(profile, bundle):
@@ -115,8 +117,7 @@ def collect(root, stage, identity):
     package.write_json(folder / "inventory.json", manifest)
     spec = stage / "DeepTrainer.spec"
     spec.write_text(package.spec_text(folder, identity, runtime, store=True), encoding="utf-8")
-    # PyInstaller signs embedded binaries first. Apply sandbox entitlements to the
-    # main application only, after the resources and provisioning profile are final.
+    # PyInstaller signs embedded binaries first. Seal the helper before the app.
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--workpath",
                     stage.parent / "work", "--distpath", stage / "out", spec],
                    cwd=stage, env=env, check=True)
@@ -148,8 +149,17 @@ def seal(app, stage, args, grants):
     entitlements.write_bytes(plistlib.dumps(grants))
     # Ad hoc signatures have no common team for hardened library validation.
     options = ["--options", "runtime"] if args.release else []
-    subprocess.run([CODESIGN, "--force", "--sign", args.application or "-", *options,
-                    "--entitlements", entitlements, app], check=True)
+    sign = [CODESIGN, "--force", "--sign", args.application or "-", *options, "--entitlements"]
+    helper = app / TORCH_HELPER
+    # The wheel ships protobuf compilers for development. Only the shared
+    # memory manager is needed at runtime, and it runs as a child of the app.
+    for tool in helper.parent.iterdir():
+        if tool.name == "protoc" or tool.name.startswith("protoc-"):
+            tool.unlink()
+    helper_entitlements = stage / "torch_shm_manager.entitlements"
+    helper_entitlements.write_bytes(plistlib.dumps(HELPER_GRANTS))
+    subprocess.run([*sign, helper_entitlements, helper], check=True)
+    subprocess.run([*sign, entitlements, app], check=True)
 
 
 def verify_payload(app, manifest, args):
@@ -181,9 +191,10 @@ def verify_payload(app, manifest, args):
 
 def verify_signature(app, stage, args, grants):
     subprocess.run([CODESIGN, "--verify", "--deep", "--strict", "--all-architectures", app], check=True)
-    signed = subprocess.check_output([CODESIGN, "--display", "--entitlements", "-", "--xml", app])
-    if plistlib.loads(signed) != grants:
-        raise ValueError("Unexpected signed entitlements")
+    for target, expected in ((app, grants), (app / TORCH_HELPER, HELPER_GRANTS)):
+        signed = subprocess.check_output([CODESIGN, "--display", "--entitlements", "-", "--xml", target])
+        if plistlib.loads(signed) != expected:
+            raise ValueError(f"Unexpected signed entitlements for {target.name}")
     if args.release:
         package.verify_candidate(app, args.application)
         if args.app_store_only:
