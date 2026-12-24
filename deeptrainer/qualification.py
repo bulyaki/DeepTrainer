@@ -15,6 +15,7 @@ from .workspace import Project, TERMINAL
 
 def exercise(app, folder, model=None):
     from .desktop import Window
+    from .store import store_profile
     from .sdk import Client, GrantSession
     from PySide6 import __version__ as qt
 
@@ -77,6 +78,12 @@ def exercise(app, folder, model=None):
         errors = [(abs(x-y),i,j) for i,(a,b) in enumerate(zip(result["logits"],expected,strict=True))
                   for j,(x,y) in enumerate(zip(a,b,strict=True))]
         check("P1 FP32 logits", len(errors)==48 and max(errors)[0] <= 1e-5,max(errors))
+        if store_profile():
+            evidence["store"] = store_profile()
+            inventory, _ = run("library_inventory", dict(root=str(root / "TINY"), verify=True))
+            checked = [item["name"] for item in inventory["models"] if item["status"] == "headers valid"]
+            check("Store model library", "model.safetensors.index.json" in checked
+                  and len(checked) == 3 and not inventory["truncated"], checked)
         profile,_ = run("profile_forward")
         check("P1 profile",bool(profile),list(profile))
         traced, _ = run("debug",{"model":str(root/"TINY"),"ids":[1,3,7],"max_new_tokens":1,
@@ -276,6 +283,36 @@ def exercise(app, folder, model=None):
         panel.start_btn.click()
         session=panel.bridge.session
         operations=session.call("catalog",{})["operations"]
+        if store_profile():
+            from concurrent.futures import ThreadPoolExecutor
+            from http.client import HTTPConnection
+
+            def connect(bridge):
+                headers = {"Authorization": "Bearer " + bridge.token, "Content-Type": "application/json"}
+
+                def request(method, **params):
+                    conn = HTTPConnection("127.0.0.1", bridge.server_port, timeout=15)
+                    try:
+                        payload = dict(jsonrpc="2.0", id=1, method=method, params=params)
+                        conn.request("POST", "/mcp", json.dumps(payload), headers)
+                        response = conn.getresponse()
+                        if response.status != 200:
+                            raise RuntimeError(f"MCP {method} returned {response.status}")
+                        return json.loads(response.read())["result"]
+                    finally:
+                        conn.close()
+
+                protocol = request("initialize", protocolVersion="2025-11-25")["protocolVersion"]
+                catalog = request("tools/call", name="catalog", arguments={})["structuredContent"]
+                return protocol, set(catalog["operations"])
+
+            with ThreadPoolExecutor(1) as pool:
+                client = pool.submit(connect, panel.bridge)
+                poll(client.done, timeout=35)
+                protocol, offered = client.result()
+            check("Store MCP connection", protocol == "2025-11-25" and offered == set(operations)
+                  and "library_inventory" in offered and not any(op.startswith("installer.") for op in offered),
+                  dict(protocol=protocol, operations=len(offered)))
         check("MCP desktop coverage", set(hello["groups"])<=set(operations) and
               all(name in operations for name in ("jepa_view","view_capture","placement.solve","experts.study")),
               dict(total=len(operations),workers=len(hello["groups"])))

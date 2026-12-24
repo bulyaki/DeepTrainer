@@ -1,6 +1,6 @@
 """Opt-in local discovery. Only a pinned and authenticated connection carries telemetry."""
 from functools import lru_cache
-from ipaddress import IPv4Address, IPv4Network
+from ipaddress import IPv4Address, IPv4Network, ip_address
 import math
 import os
 from pathlib import Path
@@ -16,6 +16,7 @@ import time
 
 import psutil
 
+from . import bonjour
 from .native import core
 
 _GROUP = "239.255.73.82"
@@ -53,10 +54,28 @@ class Responder:
         self.bind = bind
         self.stop = threading.Event()
         self.thread = None
+        self.unregister = None
 
     def start(self):
-        if self.thread:
+        if self.thread or self.unregister or self.stop.is_set():
             raise RuntimeError("Discovery already started")
+        try:
+            self.unregister = bonjour.register(self.bind, self.port, self.fingerprint, self.name)
+        except OSError:
+            if ip_address(self.bind).version == 6:
+                raise
+        if ip_address(self.bind).version == 4:
+            try:
+                self._start_ipv4()
+            except OSError:
+                if not self.unregister:
+                    raise
+            except Exception:
+                self.close()
+                raise
+        return self
+
+    def _start_ipv4(self):
         udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -102,6 +121,9 @@ class Responder:
 
     def close(self):
         self.stop.set()
+        if self.unregister:
+            self.unregister()
+            self.unregister = None
         if self.thread:
             self.thread.join(.25)
 
@@ -117,6 +139,28 @@ def _decode(packet, nonce, address, network):
 
 
 def discover(timeout=1.2, bind="0.0.0.0"):
+    """Merge opt-in DNS-SD and legacy multicast without extending the scan deadline."""
+    from concurrent.futures import ThreadPoolExecutor
+    timeout = min(4.,max(.16,timeout))
+    results = {}
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        scans = []
+        if ip_address(bind).version == 4:
+            scans.append(threads.submit(_discover_ipv4,timeout,bind))
+        scans.append(threads.submit(bonjour.browse,timeout,bind))
+        errors = []
+        for scan in scans:
+            try:
+                for row in scan.result():
+                    results.setdefault((row["url"],row["fingerprint"]),row)
+            except OSError as exc:
+                errors.append(exc)
+        if len(errors) == len(scans):
+            raise OSError("Discovery unavailable. Enter the client address manually.") from errors[0]
+    return list(results.values())[:64]
+
+
+def _discover_ipv4(timeout, bind):
     """Probe twice with a fresh nonce. Discard all records on each rescan."""
     sockets = {}
     rows = []
@@ -258,6 +302,9 @@ def dispatch(host, path, doc):
     """Serve an authenticated, fixed-size link echo or an in-memory CPU calibration."""
     if path != "/v1/probe":
         raise ValueError("Invalid probe")
+    if set(doc) == {"cached"} and isinstance(doc["cached"],str) and _PIN.fullmatch(doc["cached"]):
+        path = host.root / (doc["cached"] + ".safetensors")
+        return dict(cached_bytes=path.stat().st_size if path.is_file() and not path.is_symlink() else 0)
     if doc == {"compute": "fp32"}:
         return dict(gflops=_compute() if host.memory >= 4 << 20 else None)
     payload = doc.get("echo")

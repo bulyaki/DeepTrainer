@@ -132,7 +132,15 @@ class ModelLab(QDialog):
     def configure(self, op, params=None):
         examples = (self.window.project.hello or {}).get("examples",{})
         self.operation.setCurrentIndex(self.operation.findData(op))
-        self.note.setText(ACTIONS[op][1])
+        note = ACTIONS[op][1]
+        if op.startswith("library_"):
+            from .library_preferences import root
+            try:
+                note += f"\nLibrary · {root()}"
+            except (OSError, ValueError) as exc:
+                note += f"\n{exc}"
+            note += "\nChoose the library folder in Hugging Face…"
+        self.note.setText(note)
         self.op = op
         self.fields = {}
         form = QWidget()
@@ -291,7 +299,21 @@ class ModelLab(QDialog):
             next_step("Inspect selected files…", lambda:self.configure("repository_files",
                       {k:selected()[k] for k in ("provider","repo","revision")}))
         if op=="library_plan":
-            next_step("Review transfer…",lambda:self.configure("library_download",dict(plan=data["plan"])))
+            def review():
+                from .library_preferences import root
+                try:
+                    folder = str(root())
+                    if data.get("root", folder) != folder:
+                        self.status.setText("Library changed. Select the original folder or create another plan.")
+                        return
+                except (OSError, ValueError) as exc:
+                    self.status.setText(str(exc))
+                    return
+                self.configure("library_download", dict(plan=data["plan"]))
+                self.note.setText(f"{data['repo']} · {data['revision']}\n{data.get('access', 'Check Hub access')}\n"
+                                  f"License {data.get('license') or 'unknown'} · {data['bytes']:,} bytes\n"
+                                  f"Destination · {folder}\nRun to download or resume this revision.")
+            next_step("Review transfer…", review)
         if op in ("library_download","library_inventory"):
             def current():
                 return data if op=="library_download" else selected()
@@ -302,13 +324,14 @@ class ModelLab(QDialog):
                     self.status.setText("Select an intact local checkpoint.")
                 elif what=="import_model":
                     self.window.submit(what,dict(model=name))
-                elif what=="framework_diffuse":
+                elif what in ("framework_diffuse", "framework_generate"):
                     self.configure(what,dict(model=str(Path(name).parent)))
                 else:
                     self.configure(what,dict(model=name))
 
             graph = next_step("View architecture…",lambda:route("graph_inspect"))
             checkpoint = next_step("Import checkpoint",lambda:route("import_model"))
+            generate = next_step("Prepare text generation…",lambda:route("framework_generate"))
             onnx = next_step("Inspect ONNX inputs…",lambda:route("framework_onnx"))
             pipeline = next_step("Prepare image generation…",lambda:route("framework_diffuse"))
 
@@ -318,6 +341,7 @@ class ModelLab(QDialog):
                 is_pipeline = Path(name).name=="model_index.json"
                 graph.setVisible(bool(name) and not is_pipeline)
                 checkpoint.setVisible(name.endswith((".safetensors",".safetensors.index.json")))
+                generate.setVisible(Path(name).name in ("model.safetensors", "model.safetensors.index.json"))
                 onnx.setVisible(name.endswith(".onnx"))
                 pipeline.setVisible(is_pipeline)
 

@@ -94,7 +94,7 @@ class DiscoveryDialog(_ResultsDialog):
     selected = Signal(str, str)
 
     def __init__(self, parent=None):
-        super().__init__("Find clients", "Only clients with discovery enabled will respond. "
+        super().__init__("Find clients", "Find clients via Bonjour or IPv4 multicast. "
                          "Verify the complete fingerprint on the host before sending its private token.",
                          ["Computer", "Address", "Certificate prefix"], parent)
         self.records = []
@@ -150,7 +150,7 @@ class InventoryDialog(_ResultsDialog):
     def __init__(self, endpoints, parent=None):
         super().__init__("Client hardware", "Available system memory and the client’s configured weight limit "
                          "are separate constraints. Unified GPU memory is shared with the CPU.",
-                         ["Client", "Processor", "GPU", "RAM", "Storage", "Serving limit"], parent)
+                         ["Client", "Processor", "GPU", "RAM", "Storage", "Serving limits"], parent)
         self.resize(1050, 460)
         self.endpoints = [dict(ep) for ep in endpoints]
         self.outer.addLayout(self.actions)
@@ -175,7 +175,9 @@ class InventoryDialog(_ResultsDialog):
             cpu = f"{data['cpu']}\n{data['cores'] or '?'} cores · {data['threads'] or '?'} threads"
             self._row(f"{name}\n{data['os']}\n{data['arch']}", cpu, "\n".join(gpus) or "Unknown",
                       f"{_capacity(data['ram_total'])}\n{_capacity(data['ram_available'])} available",
-                      f"{_capacity(data['disk_total'])}\n{_capacity(data['disk_free'])} free", _capacity(row["memory"]))
+                      f"{_capacity(data['disk_total'])}\n{_capacity(data['disk_free'])} free",
+                      f"{_capacity(row['memory'])} RAM\n{_capacity(row.get('disk'))} cache\n"
+                      f"{_capacity(row.get('cache_free'))} cache free")
             complete += 1
         self.summary.setText(f"{complete} of {len(records)} clients returned their inventory. "
                              "Unknown readings are excluded from capacity calculations.")

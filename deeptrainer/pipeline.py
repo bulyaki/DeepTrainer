@@ -4,24 +4,23 @@ from pathlib import Path
 import tempfile
 import shutil
 
-from . import models
+from . import models, rotary
 from .native import core
 from .common import atomic_json, canonical, file_sha, guard, tiny
-from .inference import _checked_ids, forward
+from .inference import _checked_ids, forward, scratch_bytes
 
 
 def _layers(info):
     """Attach embeddings and readout to the end blocks, replicating tied rows."""
     cfg = info["config"]
     groups = [[] for _ in range(cfg["layers"])]
-    real = cfg["family"] == "pythia"
-    prefix = "gpt_neox.layers." if real else "blocks."
+    prefix = {"tiny": "blocks.", "pythia": "gpt_neox.layers."}.get(cfg["family"], "model.layers.")
     for key in info["tensors"]:
         if key.startswith(prefix):
             groups[int(key[len(prefix):].split(".", 1)[0])].append(key)
-        elif key in ("tokens", "positions", "gpt_neox.embed_in.weight"):
+        elif key in ("tokens", "positions", "gpt_neox.embed_in.weight", rotary.EMBED):
             groups[0].append(key)
-            if key == "tokens" and cfg.get("tied_output") == "tokens":
+            if key == cfg.get("tied_output"):
                 groups[-1].append(key)
         else:
             groups[-1].append(key)
@@ -47,8 +46,8 @@ def placed_plan(info, cuts, tokens, ctx):
 def _plan(info, nodes, tokens, ctx, requested):
     ctx.check()
     cfg = info["config"]
-    if not info["capabilities"]["run"] or cfg.get("family") not in ("tiny", "pythia"):
-        raise ValueError("Pipeline planning requires a mapped TINY or Pythia model")
+    if not info["capabilities"]["run"] or cfg.get("family") not in ("tiny", "pythia", *rotary.FAMILIES):
+        raise ValueError("Pipeline planning requires a validated decoder")
     n = cfg["layers"]
     if type(nodes) is not int or not (1 if requested is not None else 2) <= nodes <= min(n, 8):
         raise ValueError("Use 2 to 8 computers with at least one layer on each")
@@ -137,6 +136,8 @@ def export(info, plan, ctx):
         expected.pop("alternatives")
         manifest = dict(expected, schema="DEEPTRAINER.pipeline/1", config=current["config"],
                         layout="batch,token,width", dtype="F32", stages=stages)
+        if "hub" in current:
+            manifest["hub"] = current["hub"]
         if codec:
             # Only the controller needs text conversion. Hosts receive numeric inputs.
             local = stage_dir/"tokenizer.json"
@@ -175,7 +176,7 @@ def execute(manifest_path, ids, ctx):
     doc = models._parse(path.read_bytes(), path.name)
     if (doc.get("schema"),doc.get("layout"),doc.get("dtype")) != ("DEEPTRAINER.pipeline/1","batch,token,width","F32"):
         raise ValueError("Unsupported pipeline manifest")
-    cfg = doc["config"]
+    cfg = dict(doc["config"])
     if not isinstance(doc.get("stages"),list) or not 1 <= len(doc["stages"]) <= 8:
         raise ValueError("Invalid pipeline stage count")
     # Validate headers and adapter mapping before the first weight load.
@@ -194,6 +195,8 @@ def execute(manifest_path, ids, ctx):
     reason = models._mapping(cfg,entries)
     if reason:
         raise ValueError(reason)
+    if cfg != doc["config"]:
+        raise ValueError("Inconsistent model configuration in pipeline manifest")
     ids = _checked_ids(ids,cfg["vocab"],"pipeline")
     n = len(ids)
     if not 1 <= n <= cfg["max_positions"]:
@@ -202,7 +205,7 @@ def execute(manifest_path, ids, ctx):
                 revision=doc["revision"],capabilities=dict(run=True))
     expected = _checked_plan(info,doc,ctx)
     groups = _layers(info)
-    scratch = 4*n*(16*cfg["width"]+3*cfg["mlp_width"]+cfg["vocab"]+4*n*cfg["heads"])
+    scratch = scratch_bytes(cfg, n, distributions=False)
     guard(expected["peak_bytes"] + scratch,ctx.memory)
     with torch.inference_mode():
         tokens = torch.tensor([ids])
@@ -216,3 +219,26 @@ def execute(manifest_path, ids, ctx):
             residual = forward(weights,tokens,cfg,stage=(start,stop),incoming=residual)
             del weights
         return residual
+
+
+def compare(info, manifest_path, ids, ctx):
+    """Replay the exported files and compare every logit against the original checkpoint."""
+    import torch
+    cfg = info["config"]
+    ids = _checked_ids(ids, cfg["vocab"], "comparison")
+    if len(ids) > cfg["max_positions"]:
+        raise ValueError("Comparison exceeds model context")
+    guard(4*info["parameters"] + scratch_bytes(cfg, len(ids)), ctx.memory)
+    with torch.inference_mode():
+        cfg, weights = models.load_model(info["model"], info["revision"], ctx)
+        local = forward(weights, torch.tensor([ids]), cfg)
+        observed = sum(x.numel()*x.element_size() for x in weights.values())
+        del weights
+        staged = execute(manifest_path, ids, ctx)
+        error = (local - staged).abs()
+        if not error.isfinite().all():
+            raise FloatingPointError("Nonfinite comparison logits")
+        return dict(ids=ids, shape=list(local.shape), max_abs_error=float(error.max()),
+                    equal=torch.equal(local, staged), local_top=int(local[0,-1].argmax()),
+                    split_top=int(staged[0,-1].argmax()), estimated_weight_bytes=4*info["parameters"],
+                    observed_weight_bytes=observed)

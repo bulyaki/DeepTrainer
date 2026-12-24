@@ -108,7 +108,46 @@ def _repository(repo, revision):
     return f"https://{_HOST}/{repo}/tree/{revision}"
 
 
-def search(*, query="", author="", task="", library="", format="", license="", tag="",
+def _architecture(item):
+    config = item.get("config")
+    if not isinstance(config, dict):
+        return None
+    kind = config.get("model_type")
+    names = config.get("architectures")
+    if not kind and isinstance(names, list) and names:
+        kind = names[0]
+    return _text(kind or "") or None
+
+
+def _access(item):
+    if item.get("private"):
+        return "Private · local token required"
+    if item.get("gated") in ("auto", "manual", True):
+        return "Gated · accept terms on the Hub and use a local token"
+    return "Public" if item.get("gated") is False else "Access unknown"
+
+
+def compatibility(architecture, parameters, formats):
+    """Metadata is indicative. Only local tensor validation can confirm execution."""
+    from .frameworks import _DECODERS
+    from .rotary import FAMILIES
+    family = (architecture or "").lower().removesuffix("forcausallm")
+    family = {"gptneox": "gpt_neox"}.get(family, family)
+    weights = parameters * 4 if parameters is not None else None
+    if not formats or not family:
+        local = distributed = "unknown"
+    elif "safetensors" not in formats:
+        local = "check ONNX inputs" if "onnx" in formats else "no native decoder"
+        distributed = "unsupported"
+    elif family in ("tiny", "gpt_neox", *FAMILIES):
+        local = distributed = "candidate · validate after import"
+    else:
+        local = "check Transformers runtime" if family in _DECODERS else "inspection only"
+        distributed = "unsupported"
+    return dict(fp32_weight_bytes=weights, local=local, distributed=distributed)
+
+
+def search(*, query="", author="", task="", library="", format="", license="", tag="", architecture="",
            minimum="", maximum="", sort="downloads", limit=25, ungated=False, check=lambda: None):
     if (sort not in SORTS.values() or type(limit) is not int or not 1 <= limit <= 50
             or type(ungated) is not bool or format not in ("", *FORMATS)):
@@ -116,12 +155,12 @@ def search(*, query="", author="", task="", library="", format="", license="", t
     lo, hi = _count(minimum), _count(maximum)
     if lo is not None and hi is not None and hi < lo:
         raise ValueError("The maximum must be at least the minimum.")
-    options = dict(limit=limit, sort=sort, expand=["sha", "pipeline_tag", "library_name", "tags",
+    options = dict(limit=limit, sort=sort, expand=["sha", "config", "pipeline_tag", "library_name", "tags",
                    "safetensors", "gguf", "downloads", "likes", "gated"])
     for key, value in (("search", query), ("author", author), ("pipeline_tag", task)):
         if _text(value):
             options[key] = value.strip()
-    filters = [v for v in (format, _text(library), _text(tag),
+    filters = [v for v in (format, _text(library), _text(tag), _text(architecture),
                            "license:" + license.strip() if _text(license) else "") if v]
     if filters:
         options["filter"] = filters
@@ -142,10 +181,14 @@ def search(*, query="", author="", task="", library="", format="", license="", t
         kind = next((k for k in (format, "safetensors", "gguf")
                      if k and isinstance(item.get(k), dict) and _number(item[k].get("total")) is not None), "")
         meta = item.get(kind, {})
-        rows.append(dict(repo=repo, revision=sha, url=url, parameters=_number(meta.get("total")),
+        formats = [f for f in FORMATS if f in tags or f == kind]
+        arch, parameters = _architecture(item), _number(meta.get("total"))
+        rows.append(dict(repo=repo, revision=sha, url=url, parameters=parameters,
+                         architecture=arch, access=_access(item),
+                         compatibility=compatibility(arch, parameters, formats),
                          count_source=kind, task=_text(item.get("pipeline_tag") or ""),
                          library=_text(item.get("library_name") or ""),
-                         formats=[f for f in FORMATS if f in tags or f == kind],
+                         formats=formats,
                          licenses=sorted(_text(t[8:]) for t in tags if t.startswith("license:"))[:8],
                          gated=item.get("gated") in ("auto", "manual", True),
                          downloads=_number(item.get("downloads")), likes=_number(item.get("likes"))))

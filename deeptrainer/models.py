@@ -11,6 +11,7 @@ from .common import file_signature as _signature
 from .common import atomic_json, digest, fixture, guard, tiny
 from .native import core
 from .real import channel
+from . import rotary
 
 _MAX_HEADER = 32 * 1024**2
 _ASSETS = ("config.json", "tokenizer.json", "tokenizer_config.json",
@@ -102,10 +103,40 @@ def _pythia_shapes(c):
     return shapes
 
 
+def execution_shapes(c):
+    """Complete stage schema derived from the model type, never user bindings."""
+    kind = c.get("model_type")
+    if kind == "gpt_neox":
+        return _pythia_shapes(c)
+    if isinstance(kind, str) and kind in rotary.FAMILIES:
+        return rotary.shapes(c)
+    if kind in (None, "tiny") and c.get("family", "tiny") == "tiny":
+        return _tiny_shapes(c)
+    raise ValueError("Unsupported execution architecture")
+
+
+def projection_flops(c):
+    """Per-token, per-block projection estimate including active experts."""
+    d, m = c["width"], c["mlp_width"]
+    if c["family"] in ("tiny", "pythia"):
+        return 2*d*(4*d + 2*m)
+    attn = 2*c["head_width"]*(c["heads"] + c["kv_heads"])
+    moe = c["family"] == "mixtral"
+    return 2*d*(attn + (c["num_local_experts"] if moe else 0) +
+                3*m*(c["num_experts_per_tok"] if moe else 1))
+
+
 def _mapping(c, tensors):
     if any(c.get(k) for k in ("auto_map", "custom_op", "custom_operators", "custom_ops")):
         return "config.json: unrecognised custom operator or repository code"
-    if c.get("model_type") == "gpt_neox":
+    kind = c.get("model_type")
+    if isinstance(kind, str) and kind in rotary.FAMILIES:
+        required = {}
+        try:
+            shapes = execution_shapes(c)
+        except ValueError as exc:
+            return f"config.json: {exc}"
+    elif kind == "gpt_neox":
         c["family"] = "pythia"
         required = {"hidden_act": "gelu", "use_parallel_residual": True,
                     "tie_word_embeddings": False, "rotary_pct": .25,
@@ -113,7 +144,7 @@ def _mapping(c, tensors):
         shapes = _pythia_shapes(c)
         if c.get("rope_scaling") or not c.get("attention_bias", True):
             return "config.json: unsupported rotary scaling or bias"
-    elif c.get("family", c.get("model_type", "tiny" if "rms_epsilon" in c else "")) == "tiny":
+    elif kind in (None, "tiny") and c.get("family", c.get("model_type", "tiny" if "rms_epsilon" in c else "")) == "tiny":
         c["family"] = "tiny"
         required = {"ff": "relu", "bias": False, "position_mode": "learned_absolute",
                     "mask": "causal_inclusive"}
@@ -233,6 +264,13 @@ def _scan(path, ctx, headers_only=False):
         hashes[name] = sha.hexdigest()
     _verify_paths(root, snapshots)
     info = _record(cfg, entries, hashes, reason, docs.get("provenance.json", {}))
+    from .library import verified_source
+    source = verified_source(root, entry, hashes, ctx)
+    if source:
+        info["hub"] = source
+        info["provenance"] = dict(source=source["repo"], revision=source["revision"], licence=source["licence"])
+        info["missing_provenance"] = [k for k, v in info["provenance"].items() if not v]
+        _verify_paths(root, snapshots)
     return info, root, snapshots
 
 
@@ -248,15 +286,21 @@ def _record(cfg, entries, hashes, reason, provenance):
     run = reason is None
     text = run and "tokenizer.json" in hashes and family == "pythia"
     aliases = {"output": "tokens"} if family == "tiny" and cfg.get("tied_output") == "tokens" else {}
+    if run and cfg.get("tied_output") == rotary.EMBED:
+        aliases[rotary.HEAD] = rotary.EMBED
     identity = {"adapter": "deeptrainer-1", "config": cfg, "files": hashes, "aliases": aliases}
     diagnostics = [reason] if reason else []
-    if run and not text:
+    if run and family in rotary.FAMILIES:
+        diagnostics.append("Only uncached CPU inference with token IDs is supported. Analysis hooks are unavailable.")
+    elif run and not text:
         diagnostics.append("tokenizer.json: text unavailable, provide explicit token IDs")
     return dict(revision=digest(identity), **identity, tensors=entries, provenance=provenance,
                 missing_provenance=[k for k in ("source", "revision", "licence") if not provenance.get(k)],
                 parameters=sum(v["elements"] for v in entries.values()),
                 bytes=sum(v["bytes"] for v in entries.values()), diagnostics=diagnostics,
-                capabilities=dict(inspect=True, run=run, hooks=run, text=text, train=run and family == "tiny"))
+                capabilities=dict(inspect=True, run=run, partition=run and cfg["layers"] >= 2,
+                                  hooks=run and family in ("tiny", "pythia"), text=text,
+                                  train=run and family == "tiny"))
 
 
 def inventory(path, ctx=None):

@@ -24,7 +24,7 @@ TOOLS = {
     "action_world":("Action planning","Compare candidate actions against a stationary control. Predictions are in latent space. This tool never controls hardware."),
 }
 _HELP = {
-    "cloud":"Choose language for TINY or Pythia, a JEPA checkpoint for patches, or matrix for rows of numbers. Enter text to override token IDs.",
+    "cloud":"Choose language for TINY or Pythia, a JEPA checkpoint for patches, or matrix for rows of numbers. Text overrides IDs. Set clusters to 0 to skip clustering. Annotate with [{\"id\":0,\"text\":\"Start\"}].",
     "attribution":"Blank model uses TINY. −1 chooses the last prediction, all source positions or the two top tokens. Components such as L0H0 and L1M select a subset.",
     "hypothesis_search":"Use arrays of token sequences or Pythia prompts. −1 locks the contrast on the first discovery example. Use a larger budget for Pythia.",
     "device_trace":"CPU and CUDA use TINY with a blank model. CUDA requires kernel tracing. Choose recording to reopen an exported stage trace.",
@@ -38,7 +38,7 @@ _NAMES = {"ids":"Token IDs","target":"Target token","foil":"Foil token","positio
           "start":"Start","count":"Frame count","train_layers":"Trainable final blocks","max_steps":"Step limit",
           "max_seconds":"Time limit (s)","validation":"Validation","images":"Input images","depths":"Layer depths",
           "model":"Model folder","resume":"Resume folder","seed":"Random seed","checkpoint":"Checkpoint folder"}
-_OPTIONS = {"method":["pca","umap"],"metric":["euclidean","cosine"],"optimizer":["adamw","sgd"],
+_OPTIONS = {"method":["pca","umap","tsne"],"normalization":["none","center","zscore"],"metric":["euclidean","cosine"],"optimizer":["adamw","sgd"],
             "intervention":["zero","identity"]}
 _FOLDERS = {"model","checkpoint","resume"}
 _FILES = {"video","goal_image","observation","trace_file"}
@@ -233,6 +233,11 @@ class Studio(QDialog):
     def configure(self,params):
         if self.jid:
             raise ValueError("Wait for the running study")
+        self.source_record = params.get("provenance")
+        self.source_digest = None
+        if self.source_record:
+            from .common import digest
+            self.source_digest = digest(params.get("matrix"))
         for key in self.fields:
             value = params.get(key,self.defaults.get(key,"" if key in ("text","checkpoint") else []))
             if key=="depths" and "depth" in params:
@@ -261,6 +266,10 @@ class Studio(QDialog):
                 result[key] = value
         if self.op=="device_trace":
             result.setdefault("trace_file","")
+        if self.source_record and result.get("source")=="matrix":
+            from .common import digest
+            if digest(result.get("matrix")) == self.source_digest:
+                result["provenance"] = self.source_record
         if result.get("text"):
             result.pop("ids",None)
         return result
@@ -312,6 +321,9 @@ class Studio(QDialog):
         self.stack.setCurrentWidget(self.plot)
         self.title.setText("Run   /   "+jid[:10] if jid else "Paired trace   /   session only")
         self.note.setText("   ·   ".join(data.get("notes",[])[:2]))
+        if self.op=="cloud" and data.get("provenance"):
+            source=data["provenance"]
+            self.title.setText(f"Source   /   {source['operation']}   {source['job'][:10]}   /   {source['field']}")
         self.progress.setValue(100)
         self.status.setText("Measurement complete")
         self.busy(False)

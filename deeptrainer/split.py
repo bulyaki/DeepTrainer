@@ -2,6 +2,7 @@
 import math
 
 from . import dense, models, pipeline, specialists
+from .inference import _checked_ids, scratch_bytes, validate_backend
 from .common import atomic_json, canonical, guard
 from .real import tokenizer
 
@@ -15,7 +16,7 @@ TEXT_VALIDATION = ["The capital of Italy is","The capital of Germany is","Four p
                    "The cat slept on the","The dog jumped over the"]
 DEFAULTS = dict(model="",nodes=2,tokens=12,memory_mib=2048,mbps=1000,latency_ms=1,
                 profile=True,overlap=50,max_tv=.05,calibration=CALIBRATION,validation=VALIDATION,
-                export=False,sweep=False,compact="")
+                export=False,sweep=False,compact="",compare_ids=[])
 
 
 def prompts(info,train,test):
@@ -59,6 +60,7 @@ def _sync(info,nodes,tokens):
 
 def split_model(params,ctx):
     opt = {**DEFAULTS,**params}
+    validate_backend(opt)
     for k in ("nodes","tokens","overlap"):
         if type(opt[k])!=int:
             raise ValueError(f"{k} must be an integer")
@@ -75,13 +77,23 @@ def split_model(params,ctx):
     info = models.import_model(opt,ctx)
     if params.get("revision",info["revision"])!=info["revision"]:
         raise ValueError("Model changed. Reimport the intended revision before planning.")
+    cfg = info["config"]
+    routed = info["capabilities"]["hooks"]
+    if not routed and ("probe" in params or opt["compact"] or opt["sweep"]):
+        raise ValueError("Specialist routing studies require TINY or Pythia")
+    if opt["compare_ids"] != []:
+        if not opt["export"] or "probe" in params or not info["capabilities"]["partition"]:
+            raise ValueError("Provide compare_ids with a supported exact pipeline export")
+        ids = _checked_ids(opt["compare_ids"], cfg["vocab"], "comparison")
+        if len(ids) > cfg["max_positions"]:
+            raise ValueError("Comparison exceeds model context")
+        guard(4*info["parameters"] + scratch_bytes(cfg, len(ids)), ctx.memory)
     if "probe" in params:
         spec = params["probe"]
         if not isinstance(spec,dict) or opt["compact"] or opt["export"]:
             raise ValueError("A saved decoder check must run separately from export")
         ids = prompts(info,[spec.get("prompt")],[])[0][0]
         return dense.probe(info,spec,ids,ctx)
-    cfg = info["config"]
     nodes,tokens = opt["nodes"],opt["tokens"]
     plan = pipeline.plan(info,nodes,tokens,ctx)
     limit = int(opt["memory_mib"]*2**20)
@@ -95,9 +107,11 @@ def split_model(params,ctx):
     record(dict(id="pipeline",name="Layer pipeline",sizes=[p["bytes"] for p in plan["stages"]],
                 messages=plan["messages"],payload=plan["payload"]),"Exact")
     notes = []
-    horizontal = min(cfg["heads"],cfg["mlp_width"])>=nodes
+    horizontal = routed and min(cfg["heads"],cfg["mlp_width"])>=nodes
     if horizontal:
         record(_sync(info,nodes,tokens),"Exact math")
+    elif not routed:
+        notes.append("Only exact layer splits are supported. No specialist routing or horizontal split was evaluated.")
     else:
         notes.append("Too few heads or feed-forward units for a balanced horizontal split.")
     if opt["profile"] and horizontal:
@@ -112,7 +126,7 @@ def split_model(params,ctx):
             else:
                 grade = "Within sample limit"
             record(c,grade)
-    elif not opt["profile"]:
+    elif not opt["profile"] and not opt["compare_ids"]:
         notes.append("Structure only. No predictions or prompt dependencies measured.")
     # The deployed transport relays each boundary through the controller and returns
     # only the last logits. The planner's raw inter-piece metric is kept separate.
@@ -131,6 +145,8 @@ def split_model(params,ctx):
                   notes=notes,controller_base64_bytes=wire,
                   method="Batch one FP32 prefill. Serialized link model, excluding compute. Weight limits exclude scratch.",
                   deployable="pipeline",manifest=None,compact=None)
+    if "hub" in info:
+        report["hub"] = info["hub"]
     if opt["compact"]:
         choice = next((row for row in rows if row["id"]==opt["compact"] and "routes" in row),None)
         if choice is None:
@@ -146,6 +162,12 @@ def split_model(params,ctx):
     if opt["export"]:
         ctx.progress(.91,"Writing exact pipeline stages")
         report["manifest"] = pipeline.export(info,plan,ctx)
+        if opt["compare_ids"]:
+            ctx.progress(.95, "Comparing exported stages with the full model")
+            comparison = pipeline.compare(info, ctx.work/report["manifest"], ids, ctx)
+            report["comparison"] = comparison
+            notes.append(f"Maximum absolute logit difference {comparison['max_abs_error']:.6g}. "
+                         f"Next token locally {comparison['local_top']}, split {comparison['split_top']}.")
     ctx.check()
     guard(2*len(canonical(report))+sum(f.stat().st_size for f in ctx.work.rglob('*') if f.is_file()),ctx.disk)
     atomic_json(ctx.work/"split.json",report)

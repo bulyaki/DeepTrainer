@@ -29,6 +29,8 @@ The JEPA example uses [The Blue Marble](https://science.nasa.gov/resource/the-bl
 
 ## Install the desktop application
 
+The free desktop can act as a controller or as a paired inference worker. See [Mac App Store packaging](scripts/packaging/mac-store.md), [Microsoft Store packaging](scripts/packaging/windows-store.md) and the [headless Homebrew client](Desktop.md#run-a-headless-mac-worker). The Store packages are development candidates. The [desktop research interface](Research.md#drive-the-open-project-through-mcp) includes local MCP access in both editions.
+
 This [Apache 2.0](LICENSE) preview ships as source. Both packages compile the Rust extension locally and install Python dependencies, including PyTorch and Qt, in an isolated environment. After setup, TINY runs offline. Signed installers and pretrained checkpoints are not included.
 
 | Platform | Support in 0.8.1 |

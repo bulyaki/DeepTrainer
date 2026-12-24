@@ -176,6 +176,10 @@ def test_measure_choose_and_export_in_dialog(tmp_path,monkeypatch):
         dialog.ready.connect(lambda entries,manifest:selected.append((entries,manifest)))
         dialog.show()
         dialog.run.click()
+        dialog.stop.click()
+        wait_for_job()
+        assert not measurements and "Stopped" in dialog.status.text()
+        dialog.run.click()
         wait_for_job()
         assert measurements and measurements[0]["active"]["mismatches"]==0,dialog.status.text()
         assert dialog.results.rowCount()==2

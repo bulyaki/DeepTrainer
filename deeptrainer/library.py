@@ -7,13 +7,13 @@ from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import ssl
-import sys
 from urllib.parse import quote, urljoin, urlsplit
 
 import certifi
 from filelock import FileLock
 
 from . import hub, models
+from .library_preferences import root as _root
 from .common import atomic_json, canonical, digest, file_signature, guard
 
 _EXAMPLE = dict(repo="hf-internal-testing/tiny-random-bert", revision="main",
@@ -27,21 +27,6 @@ _SIDES = set(models._ASSETS) | {"vocab.txt", "vocab.bpe", "sentencepiece.bpe.mod
 _ENTRY = (".safetensors", ".safetensors.index.json", ".gguf", ".onnx")
 _SHA = re.compile("[0-9a-f]{64}")
 _CAP = 8 << 20
-
-
-def _root():
-    override = os.getenv("DEEPTRAINER_LIBRARY")
-    if override:
-        root = Path(override).expanduser()
-        if not root.is_absolute():
-            raise ValueError("DEEPTRAINER_LIBRARY must be an absolute directory")
-    elif sys.platform == "win32":
-        root = Path(os.environ["LOCALAPPDATA"]) / "DeepTrainer/Library"
-    elif sys.platform == "darwin":
-        root = Path.home() / "Library/Application Support/DeepTrainer/Library"
-    else:
-        root = Path.home() / ".local/share/DeepTrainer/Library"
-    return root.resolve()
 
 
 def _relative(name):
@@ -217,6 +202,7 @@ def plan(params, ctx):
             or not re.fullmatch(r"[\w.-]+(?:/[\w.-]+)*", ref) or len(ref) > 200
             or any(p in (".", "..") for p in ref.split("/")) or not supported_entry(entry)):
         raise ValueError("Select a Hub repository, revision and supported checkpoint entry")
+    root = _root()
     authenticated = params.get("authenticated", False)
     token = _credential(authenticated)
     raw = _metadata(f"/api/models/{repo}/revision/{quote(ref, safe='')}?blobs=true", token, ctx)
@@ -247,15 +233,15 @@ def plan(params, ctx):
                     license=license_tags[0] if license_tags else None)
     key = digest(manifest)
     guard(len(canonical(manifest)), min(ctx.memory, ctx.disk, _CAP))
-    atomic_json(_child(_root(), f"plans/{key}.json"), manifest)
-    return dict(manifest, plan=key)
+    atomic_json(_child(root, f"plans/{key}.json"), manifest)
+    return dict(manifest, plan=key, root=str(root), access=hub._access(info))
 
 
 def _read_plan(root, key, ctx):
     if not isinstance(key, str) or not _SHA.fullmatch(key):
         raise ValueError("Supply the plan ID returned by library_plan")
     path = _child(root, f"plans/{key}.json")
-    guard(path.stat().st_size, min(ctx.memory, _CAP))
+    guard(path.stat().st_size, min(ctx.memory, _CAP) if ctx else _CAP)
     manifest = models._parse(path.read_bytes(), "Library plan")
     if digest(manifest) != key or manifest.get("schema") != "DEEPTRAINER.library/1":
         raise ValueError("Changed library plan")
@@ -269,14 +255,45 @@ def _verify_file(path, row, ctx):
     sha, git = _hashers(row)
     before = file_signature(path.stat())
     with path.open("rb") as stream:
-        while chunk := stream.read(min(ctx.memory, 1 << 20)):
-            ctx.check()
+        while chunk := stream.read(min(ctx.memory, 1 << 20) if ctx else 1 << 20):
+            if ctx:
+                ctx.check()
             sha.update(chunk)
             if row["git_blob"]:
                 git.update(chunk)
     if before != file_signature(path.stat()) or not _matches(row, before[2], sha, git):
         raise ValueError(f"Incorrect checksum for {row['name']}")
     return sha.hexdigest()
+
+
+def verified_source(root, entry, hashes, ctx):
+    """Bind a managed SafeTensors import to its reviewed commit and file digests."""
+    for folder in (root, *root.parents):
+        if folder.parent.name != "models" or not _SHA.fullmatch(folder.name):
+            continue
+        library = folder.parent.parent
+        if library != _root():
+            raise ValueError("Select the original library folder to reopen this managed checkpoint")
+        key = folder.name
+        folder = _child(library, f"models/{key}")
+        manifest = _read_plan(library, key, ctx)
+        if _child(folder, manifest["entry"]) != root / entry:
+            raise ValueError("Import the reviewed snapshot entry, not a component or shard")
+        expected = {r["name"]: r for r in manifest["files"]}
+        for name, sha in hashes.items():
+            relative = (root / name).relative_to(folder).as_posix()
+            row = expected.get(relative)
+            if not row:
+                raise ValueError(f"Unexpected managed checkpoint asset {name}")
+            path = _child(folder, relative)
+            if (row["sha256"] or _verify_file(path, row, ctx)) != sha:
+                raise ValueError(f"Managed checkpoint checksum mismatch for {name}")
+        for name in expected:
+            if not _child(folder, name).is_file():
+                raise ValueError(f"Missing managed checkpoint asset {name}")
+        return dict(repo=manifest["repo"], revision=manifest["revision"], plan=key,
+                    licence=manifest.get("license"))
+    return None
 
 
 def _receive(target, row, manifest, done, ctx):

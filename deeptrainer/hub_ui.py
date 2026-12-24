@@ -1,13 +1,15 @@
 """Opt-in public model search. Only explicit actions leave the desktop."""
+import os
+from pathlib import Path
 from queue import Empty, Queue
 from threading import Event, Thread
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QGridLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QGridLayout,
                                QHeaderView, QLabel, QLineEdit, QVBoxLayout, QWidget)
 
-from . import hub, library
+from . import hub, library, library_preferences
 from .explorer import button, caption, row
 from .model_map import TEAL
 from .views import populate, table
@@ -32,6 +34,14 @@ class ModelBrowser(QDialog):
         caption(layout, "Hugging Face models", TEAL, 19, True)
         caption(layout, "Search sends filters to huggingface.co. File lists use the selected revision. "
                 "No sign-in or automatic downloads.", wrap=True)
+        self.destination = caption(layout, "", wrap=True)
+        self.destination.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        location = row(layout)
+        self.choose_folder = button(location, "Choose library…", self.choose_library)
+        self.reveal = button(location, "Show in folder", self.reveal_library)
+        self.reset_folder = button(location, "Use original library", lambda: self.set_library(None))
+        location.addStretch()
+        button(location, "Verify saved models…", self.inventory)
         self.filters = QWidget()
         layout.addWidget(self.filters)
         grid = QGridLayout(self.filters)
@@ -57,7 +67,7 @@ class ModelBrowser(QDialog):
         self.minimum = field(3, "Min parameters", "e.g. 500M")
         self.maximum = field(4, "Max parameters", "e.g. 14B")
         self.library = field(5, "Library", "e.g. transformers")
-        self.tag = field(6, "Tag", "e.g. gpt_neox")
+        self.architecture = field(6, "Architecture tag", "e.g. gpt_neox")
         self.license = field(7, "License", "e.g. apache-2.0")
         self.format = field(8, "Format")
         self.format.addItem("Any format", "")
@@ -100,9 +110,55 @@ class ModelBrowser(QDialog):
         self.file_mode = False
         self.render()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_library()
+
+    def refresh_library(self):
+        locked = bool(os.getenv("DEEPTRAINER_LIBRARY"))
+        self.choose_folder.setEnabled(not locked)
+        self.reset_folder.setEnabled(not locked)
+        try:
+            folder = library_preferences.root()
+            label = "DEEPTRAINER_LIBRARY" if locked else "Model library"
+            self.destination.setText(f"{label}   ·   {folder}")
+            self.reveal.setEnabled(True)
+        except (ValueError, OSError) as exc:
+            self.destination.setText(str(exc))
+            self.reveal.setEnabled(False)
+
+    def choose_library(self):
+        documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        suggested = Path(documents) / "DeepTrainer/models"
+        folder = QFileDialog.getExistingDirectory(self, "Choose or create a model library", str(suggested))
+        if folder:
+            self.set_library(folder)
+
+    def set_library(self, folder):
+        try:
+            library_preferences.choose(folder)
+            self.status.setText("Library selected. Existing files remain in their original folders.")
+        except (ValueError, OSError) as exc:
+            self.status.setText(str(exc))
+        self.refresh_library()
+
+    def reveal_library(self):
+        try:
+            folder = library_preferences.root()
+            folder.mkdir(parents=True, exist_ok=True)
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+                self.status.setText("Could not open the library folder.")
+        except (ValueError, OSError) as exc:
+            self.status.setText(str(exc))
+
+    def inventory(self):
+        self.parent().open_lab("library_inventory", dict(root="", verify=True))
+        self.hide()
+
     def prepare(self):
         i = self.grid.currentRow()
-        if self.file_mode and i>=0 and not self.pending:
+        if (self.file_mode and 0 <= i < len(self.entries) and not self.pending
+                and library.supported_entry(self.entries[i]["name"])):
             item = self.models[self.last_row]
             self.parent().open_lab("library_plan",dict(repo=item["repo"],revision=item["revision"],
                                                         entry=self.entries[i]["name"]))
@@ -122,14 +178,26 @@ class ModelBrowser(QDialog):
         self.open_btn.setEnabled(valid)
         if not valid:
             self.details.clear()
-        elif self.file_mode:
-            self.details.setText("SHA-256   " + (rows[i]["sha256"] or "Unavailable"))
-        else:
-            item = rows[i]
-            self.details.setText(f"{item['repo']}   ·   {item['revision'][:12]}   ·   "
-                                 f"{item['library'] or 'Unknown library'}   ·   "
-                                 f"{'Gated' if item['gated'] else 'Public'}   ·   "
-                                 f"{_number(item['likes'])} likes")
+            return
+        item = self.models[self.last_row] if self.file_mode else rows[i]
+        formats = item["formats"]
+        action = "List files to choose a checkpoint."
+        if self.file_mode:
+            name = rows[i]["name"]
+            if not library.supported_entry(name):
+                action = "Choose SafeTensors, an index, GGUF, ONNX or model_index.json."
+            else:
+                action = "Plan to review dependencies and disk usage."
+            formats = ["safetensors" if ".safetensors" in name else name.split(".")[-1]]
+            action += "   ·   SHA-256 " + (rows[i]["sha256"] or "unavailable")
+        support = hub.compatibility(item.get("architecture"), item["parameters"], formats)
+        memory = support["fp32_weight_bytes"]
+        estimate = "unknown" if memory is None else f"about {memory / 2**20:,.1f} MiB"
+        budget = self.parent().project.manifest["memory"]
+        self.details.setText(
+            f"{item['revision']}   ·   {item.get('access', 'Access unknown')}   ·   {item['library'] or 'Unknown library'}\n"
+            f"FP32 weights {estimate}   ·   Project budget {budget / 2**20:,.0f} MiB   ·   "
+            f"Local {support['local']}   ·   Distributed {support['distributed']}\n{action}")
 
     def render(self):
         self.grid.setRowCount(0)
@@ -137,8 +205,8 @@ class ModelBrowser(QDialog):
             populate(self.grid, ["Repository file", "Bytes"],
                      [(r["name"], _number(r["bytes"])) for r in self.entries])
         else:
-            populate(self.grid, ["Model", "Parameters", "Task", "Formats", "License", "Downloads"],
-                     [(r["repo"], _number(r["parameters"]), r["task"] or "—",
+            populate(self.grid, ["Model", "Parameters", "Architecture", "Task", "Formats", "License", "Downloads"],
+                     [(r["repo"], _number(r["parameters"]), r.get("architecture") or "—", r["task"] or "—",
                        ", ".join(r["formats"]) or "—", ", ".join(r["licenses"]) or "—",
                        _number(r["downloads"])) for r in self.models])
             for i, item in enumerate(self.models):
@@ -147,7 +215,9 @@ class ModelBrowser(QDialog):
         self.grid.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.open_btn.setText("Open file page ↗" if self.file_mode else "Open repository ↗")
         if self.grid.rowCount():
-            self.grid.selectRow(0 if self.file_mode else self.last_row)
+            first = next((i for i, entry in enumerate(self.entries)
+                          if library.supported_entry(entry["name"])), 0)
+            self.grid.selectRow(first if self.file_mode else self.last_row)
         self.controls()
 
     def controls(self):
@@ -190,7 +260,7 @@ class ModelBrowser(QDialog):
         self.render()
         self.request(hub.search, query=self.query.text(), author=self.author.text(), task=self.task.text(),
                      minimum=self.minimum.text(), maximum=self.maximum.text(), library=self.library.text(),
-                     tag=self.tag.text(), license=self.license.text(), format=self.format.currentData(),
+                     architecture=self.architecture.text(), license=self.license.text(), format=self.format.currentData(),
                      ungated=self.ungated.isChecked(), sort=self.sort.currentData())
 
     def files(self):

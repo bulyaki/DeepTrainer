@@ -175,7 +175,7 @@ class Project:
         atomic_json(owned(self.root, Path("runs") / job["id"] / "job.json"), next_job)
         job.update(next_job)
 
-    def submit(self, operation, params, key=None, *, parent=None):
+    def submit(self, operation, params, key=None, *, parent=None, memory_limit=None):
         self.writable()
         if not isinstance(params, dict):
             raise ValueError("Expected a JSON object")
@@ -189,12 +189,25 @@ class Project:
                     if identity != job["digest"]:
                         raise ValueError("Idempotency key conflicts with existing request")
                     return job["id"]
+        if operation == "cloud" and "provenance" in params:
+            from .figures import from_result
+            ref = params["provenance"]
+            if not isinstance(ref,dict) or params.get("source")!="matrix":
+                raise ValueError("Invalid figure source")
+            source = from_result(self,ref["job"],ref["field"],ref["path"],{})
+            if ref != source["provenance"] or digest(params.get("matrix")) != digest(source["matrix"]):
+                raise ValueError("Figure data differs from the saved source")
+            parent = ref["job"]
         if operation in ("infer", "debug"):
             from .inference import validate
             validate(params)
         if self.hello:
             negotiate(self.hello, operation)
         memory = self.manifest["memory"]
+        if memory_limit is not None:
+            if type(memory_limit) is not int or not 0 < memory_limit <= memory:
+                raise ValueError("Invalid job memory limit")
+            memory = memory_limit
         guard(params.get("bytes", 0) if operation == "delay" else len(encoded), memory)
         if not params.get("model") and operation in ("infer", "debug", "train", "profile"):
             guard(5792, memory)

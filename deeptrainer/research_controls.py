@@ -13,6 +13,7 @@ import re
 import threading
 from uuid import uuid4
 
+from .store import permitted
 from .common import canonical, file_sha, guard
 
 _ENDPOINT = {"url": "https://client.invalid:8751", "fingerprint": "<certificate SHA-256>",
@@ -37,7 +38,7 @@ def _action(name, example):
 def catalog():
     """Return independent public templates. Never inspect the active session."""
     return json.loads(canonical({name: dict(description=fn.__doc__, example=example)
-                                 for name, (fn, example) in _ACTIONS.items()}))
+                                 for name, (fn, example) in _ACTIONS.items() if permitted(name)}))
 
 
 def _credentials(data):
@@ -133,6 +134,8 @@ class Services:
         try:
             self._cancel.clear()
             self._check()
+            if not permitted(action_name):
+                raise ValueError("Unavailable in this distribution")
             fn, example = _ACTIONS[action_name]
             if not isinstance(params, dict) or not params.keys() <= example.keys():
                 raise ValueError("Unexpected parameter")
@@ -167,7 +170,7 @@ class Services:
             self.progress = ""
             self._lock.release()
 
-    @_action("hub.search", dict(query="Qwen", author="", task="text-generation", library="",
+    @_action("hub.search", dict(query="Qwen", architecture="", author="", task="text-generation", library="",
                                 format="safetensors", license="", tag="", minimum="6B", maximum="9B",
                                 sort="downloads", limit=25, ungated=False))
     def _hub_search(self, **filters):

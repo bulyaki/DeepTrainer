@@ -3,8 +3,10 @@ from pathlib import Path
 from threading import Thread
 
 from PySide6.QtCore import Qt, QTimer, QStandardPaths
-from PySide6.QtWidgets import (QCheckBox, QDialog, QLabel, QLineEdit, QVBoxLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QLabel, QLineEdit, QVBoxLayout, QHBoxLayout,
                                QFormLayout, QPushButton, QSpinBox, QFileDialog)
+from . import pairing
+from .store import store_profile
 from .discovery import Responder
 from .host import ClientHost, Server
 
@@ -22,7 +24,7 @@ class HostWindow(QDialog):
         intro = QLabel("Host one part of a model on this computer")
         intro.setStyleSheet("font-size:20px;font-weight:650")
         outer.addWidget(intro)
-        helptext = QLabel("For another computer to connect, enter this computer’s private network IPv4 address. "
+        helptext = QLabel("For another computer to connect, enter this computer’s private IPv4 or IPv6 address. "
                           "The default accepts connections only from this computer. Share the fingerprint and "
                           "token privately with the controller. Anyone with the token can replace or unload this stage.")
         helptext.setWordWrap(True)
@@ -51,7 +53,7 @@ class HostWindow(QDialog):
         form.addRow("Port",self.port)
         form.addRow("Memory limit (MiB)",self.memory)
         form.addRow("Stage cache limit (MiB)",self.disk)
-        self.visible_on_lan = QCheckBox("Allow local discovery while this client is running")
+        self.visible_on_lan = QCheckBox("Allow Bonjour and local IPv4 discovery while running")
         self.visible_on_lan.setToolTip("Share the computer name, listening port and public certificate fingerprint "
                                      "on the selected local network. No token or model details are shared.")
         form.addRow("Discovery",self.visible_on_lan)
@@ -63,7 +65,12 @@ class HostWindow(QDialog):
         self.approve = QPushButton("Approve engines…")
         self.approve.setEnabled(False)
         self.approve.clicked.connect(self.approve_engines)
+        self.approve.setVisible(not store_profile())
         actions.addWidget(self.approve)
+        self.invite = QPushButton("Show private invitation…")
+        self.invite.setEnabled(False)
+        self.invite.clicked.connect(self.show_invitation)
+        actions.addWidget(self.invite)
         outer.addLayout(actions)
         self.url,self.pin,self.secret = QLineEdit(),QLineEdit(),QLineEdit()
         for widget in (self.url,self.pin,self.secret):
@@ -86,6 +93,36 @@ class HostWindow(QDialog):
         outer.addWidget(self.status)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.monitor)
+        QApplication.instance().aboutToQuit.connect(self.stop)
+
+    def show_invitation(self):
+        if not self.server:
+            return
+        try:
+            text = pairing.invitation(self.server.host,self.bind.text().strip(),self.server.server_port)
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Private pairing invitation")
+        dialog.resize(540,150)
+        box = QVBoxLayout(dialog)
+        note = QLabel("Copy only to your trusted controller. Use Pair invitation within 10 minutes. "
+                      "The token inside stays valid until reset. Clear your clipboard after pasting.")
+        note.setWordWrap(True)
+        box.addWidget(note)
+        field = QLineEdit(text)
+        field.setReadOnly(True)
+        field.selectAll()
+        box.addWidget(field)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        box.addWidget(close)
+        try:
+            dialog.exec()
+        finally:
+            field.clear()
+            dialog.deleteLater()
 
     def choose(self):
         path = QFileDialog.getExistingDirectory(self,"Parent directory for private client data")
@@ -122,7 +159,7 @@ class HostWindow(QDialog):
                     server.server_close()
                     raise
                 self.server = server
-                self.url.setText(f"https://{self.bind.text().strip()}:{server.server_port}")
+                self.url.setText(pairing.address(self.bind.text().strip(),server.server_port))
                 self.pin.setText(host.fingerprint)
                 self.secret.setText(host.token)
                 self.timer.start(1000)
@@ -131,7 +168,8 @@ class HostWindow(QDialog):
                 self.status.setText(str(exc))
         for control in (self.browse,self.path,self.bind,self.port,self.memory,self.disk,self.visible_on_lan):
             control.setEnabled(not self.server)
-        self.approve.setEnabled(bool(self.server))
+        self.approve.setEnabled(bool(self.server) and not store_profile())
+        self.invite.setEnabled(bool(self.server))
         self.launch.setText("Stop client" if self.server else "Start client")
 
     def monitor(self):
@@ -140,7 +178,10 @@ class HostWindow(QDialog):
         state = self.server.host.status()
         a = state["active"]
         part = f"Layers {a['start']+1}–{a['stop']}  ·  {a['bytes']/2**20:.2f} MiB" if a else "Waiting for a stage"
-        visibility = "Discoverable" if self.responder else "Manual pairing"
+        visibility = "Manual pairing"
+        if self.responder:
+            visibility = " + ".join(name for name, live in (
+                ("Bonjour", self.responder.unregister), ("IPv4 discovery", self.responder.thread)) if live)
         self.status.setText(f"Listening   /   {visibility}   /   {part}   /   {state['requests']} calls   /   {state['last_ms']:.1f} ms")
 
     def stop(self):

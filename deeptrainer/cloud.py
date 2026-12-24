@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .common import digest, guard
+from . import figures
 
 
 def _int(number, lo, hi, name):
@@ -184,8 +185,8 @@ def cloud(params, ctx):
     p = params
     source = p.get("source","language")
     method, metric = p.get("method","pca"), p.get("metric","euclidean")
-    if method not in ("pca","umap") or metric not in ("euclidean","cosine"):
-        raise ValueError("Select PCA or UMAP and Euclidean or cosine distance")
+    if method not in ("pca","umap","tsne") or metric not in ("euclidean","cosine"):
+        raise ValueError("Select PCA, t-SNE or UMAP and Euclidean or cosine distance")
     seed = _int(p.get("seed",42), 0, 2**31-1, "Seed")
     epochs = _int(p.get("epochs",120), 10, 500, "Epochs")
     md = p.get("min_dist",.1)
@@ -203,6 +204,17 @@ def cloud(params, ctx):
     total, n = len(labels), len(ids)
     k = _int(p.get("neighbors", min(12,n-1)), 2, min(64,n-1), "Neighbors")
     labels, groups = _strings(p,"labels",labels), _strings(p,"groups",groups)
+    normalization = p.get("normalization","none")
+    if normalization not in ("none","center","zscore"):
+        raise ValueError("Choose none, center or zscore")
+    annotations = figures.annotations(p.get("annotations",[]), ids)
+    clusters = _int(p.get("clusters",0), 0, min(n,32), "Clusters")
+    notes = ["Neighbors use the input space after normalization. Plot distances can be misleading.",
+             "Each depth is fitted independently. Compare neighborhoods, not absolute movement."]
+    if method == "tsne":
+        notes.append("t-SNE emphasizes local neighborhoods. Cluster size and separation can mislead.")
+    if clusters:
+        notes.append("K-means uses input vectors. Mutual information measures association with the supplied groups, without chance correction.")
     results = []
     for index,(depth, values) in enumerate(arrays.items()):
         start, span = .4 + .59*index/len(arrays), .59/len(arrays)
@@ -211,11 +223,20 @@ def cloud(params, ctx):
         x = np.ascontiguousarray(values, dtype=np.float64)
         if not np.isfinite(x).all() or abs(x).max() > 1e30:
             raise ValueError("Invalid activation values")
+        raw = x
+        if normalization != "none":
+            x = x - x.mean(axis=0)
+            if normalization == "zscore":
+                dev = x.std(axis=0)
+                x /= np.where(dev>0,dev,1.)
+        mining = figures.clusters(x, clusters, [groups[i] for i in ids])
         nearest, distance = _nearest(x, metric, k, ctx)
         ctx.progress(start+span*.1, f"Depth {depth} · Fitting {method.upper()}")
         var = None
         if method == "pca":
             z, var = _pca(_values(x,metric))
+        elif method == "tsne":
+            z, mining["tsne"] = figures.tsne(_values(x,metric), seed, epochs, metric, ctx)
         else:
             from .manifold import umap
             epoch = 0
@@ -233,7 +254,7 @@ def cloud(params, ctx):
         ctx.progress(start+span*.9,f"Depth {depth} · Comparing neighborhoods")
         projected, _ = _nearest(z, "euclidean", k, ctx)
         recall = [len(set(a).intersection(b))/k for a,b in zip(nearest,projected)]
-        results.append(dict(depth=depth, xyz=z.tolist(), vectors=x.tolist(), explained=var,
+        results.append(dict(depth=depth, xyz=z.tolist(), vectors=raw.tolist(), explained=var, **mining,
                             nearest=[[ids[i] for i in row] for row in nearest], distances=distance,
                             recall=recall, preservation=float(np.mean(recall))))
     ctx.progress(1.,"Projection ready")
@@ -242,12 +263,11 @@ def cloud(params, ctx):
                 groups=[groups[i] for i in ids], layers=results, method=method, metric=metric,
                 neighbors=k, seed=seed, min_dist=md, epochs=epochs, subsampled=n!=total,
                 preservation=results[0]["preservation"],
-                notes=["Neighbors use the original space. Plot distances can be misleading.",
-                       "Each depth is projected independently. Compare neighborhoods rather than absolute movement.",
-                       "For cosine distance, zero vectors match each other and are orthogonal to other rows."])
+                notes=notes, annotations=annotations, normalization=normalization,
+                clusters=clusters, provenance=p.get("provenance"))
 
 
 OPERATIONS = {"cloud":cloud}
 EXAMPLES = {"cloud":dict(source="language", model="", ids=[1,3,7,9,4,2,6,8,1,7,6,8,5,1,9,7],
                          depths=[0,-1], method="pca", metric="euclidean", neighbors=3, seed=42,
-                         min_dist=.1, epochs=120)}
+                         min_dist=.1, epochs=120, normalization="none", clusters=0, annotations=[])}

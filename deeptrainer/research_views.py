@@ -85,6 +85,8 @@ def _panel(w, name):
     elif name == "host":
         w.open_client()
     elif name == "installer":
+        from .store import require_direct
+        require_direct("Standalone client management")
         from .installer import InstallerDialog
         if getattr(w, "_install_view", None) is None:
             w._install_view = InstallerDialog(w)

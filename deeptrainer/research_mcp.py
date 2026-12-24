@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QHBo
 
 from .common import canonical
 from .research import Session, PROTOCOLS
+from .research_policy import ROLES
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -140,6 +141,10 @@ class ResearchPanel(QDialog):
         note("LOCAL MCP   /   ONE PROJECT     ·     Streamable HTTP")
         note("Start a session for a trusted client. Anyone with this token shares its grants. Review proposed inputs before approving. Closing this panel leaves access active until expiry. Stop revokes access and closes session listeners. Already dispatched work can continue.")
         line=row()
+        self.role=QComboBox()
+        self.role.addItems(ROLES)
+        self.role.setToolTip("Roles limit available operations. Every plan still requires approval.")
+        line.addWidget(self.role)
         self.minutes=QSpinBox()
         self.minutes.setRange(1,1440)
         self.minutes.setValue(15)
@@ -150,6 +155,20 @@ class ResearchPanel(QDialog):
         self.end_btn=button(line,"Stop and revoke",self.stop)
         self.context=QLabel()
         line.addWidget(self.context,1)
+        line=row()
+        def budget(title, maximum, initial):
+            line.addWidget(QLabel(title))
+            field=QSpinBox()
+            field.setRange(0,maximum)
+            field.setValue(initial)
+            line.addWidget(field)
+            return field
+        self.runs=budget("Submissions",10000,1000)
+        self.runs.setMinimum(1)
+        self.memory=budget("Worker MiB",2147483647,0)
+        self.memory.setSpecialValueText("Project limit")
+        self.downloads=budget("Download MiB",1073741824,0)
+        self.downloads.setSpecialValueText("Off")
         line=row()
         self.url=QLineEdit()
         self.url.setReadOnly(True)
@@ -172,7 +191,7 @@ class ResearchPanel(QDialog):
         self.editor=QPlainTextEdit()
         self.editor.setPlaceholderText("Only the exact settings below can run. Review output fields as well as inputs.")
         layout.addWidget(self.editor,4)
-        note("A named field includes all its nested data. Images, text, routes and weights can contain private information. A $job view binding matches any worker run granted in this session. Never approve unfamiliar paths or network destinations.")
+        note("For sweeps, add an alternatives array of exact parameter changes. A field includes nested data. Images, text, routes and weights can contain private information. A $job view binding matches any worker run granted in this session. Never approve unfamiliar paths or network destinations.")
         line=row()
         self.uses=QSpinBox()
         self.uses.setRange(1,1000)
@@ -200,7 +219,8 @@ class ResearchPanel(QDialog):
         for widget in (self.end_btn,self.copy,self.config,self.allow):
             widget.setEnabled(on)
         self.start_btn.setEnabled(not on)
-        self.minutes.setEnabled(not on)
+        for field in (self.minutes,self.role,self.runs,self.memory,self.downloads):
+            field.setEnabled(not on)
 
     def copy_token(self):
         if self.bridge:
@@ -216,7 +236,13 @@ class ResearchPanel(QDialog):
         if self.bridge or not self.window.project.hello or self.window.project.read_only:
             self.info.setText("Open a writable project and wait for the worker.")
             return
-        session=Session(self.window,self.minutes.value()*60)
+        try:
+            session=Session(self.window,self.minutes.value()*60,role=self.role.currentText(),
+                            runs=self.runs.value(),memory=(self.memory.value()<<20) or None,
+                            downloads=self.downloads.value()<<20)
+        except ValueError as exc:
+            self.info.setText(str(exc)+" Check the project memory limit.")
+            return
         try:
             self.bridge=Bridge(session)
         except OSError as exc:
@@ -226,7 +252,7 @@ class ResearchPanel(QDialog):
         self.url.setText(self.bridge.url)
         self.actions.clear()
         self.actions.addItems(sorted(session.catalog()))
-        self.actions.setCurrentText("jepa_analyze")
+        self.actions.setCurrentText("jepa_analyze" if "jepa_analyze" in session.catalog() else "project_history")
         self.enabled(True)
         self.info.setText("Connected to this project. No actions approved.")
         self.window.mcp_indicator.show()
@@ -257,14 +283,8 @@ class ResearchPanel(QDialog):
     def example(self):
         if self.bridge:
             op=self.actions.currentText()
-            fields={"jepa_analyze":["grid","final_rank","mean_error","temporal"],"jepa_view":["mode","layer","frame"],
-                    "jepa_trend":["rows"],"observatory":["runs","delta"],
-                    "lab_view":["view"],"studio_view":["view"],"studio_inputs":["family","images","checkpoint"],
-                    "cloud":["count","dimensions","preservation"],"hypothesis_search":["candidates","supported"],
-                    "attribution":["baseline","nodes","edges"],"device_trace":["backend","events"],
-                    "jepa_train":["steps","history"],"video_study":["trajectory"],"action_world":["winner","cost","candidates"],
-                    "fleet.trace":["requests","tensor_bytes","events"]}.get(op,[])
-            self.draft(op,self.bridge.session.catalog()[op]["example"],fields)
+            entry=self.bridge.session.catalog()[op]
+            self.draft(op,entry["example"],entry["output_examples"])
 
     def selected(self):
         r=self.window.jobs.currentRow()
@@ -306,8 +326,8 @@ class ResearchPanel(QDialog):
             return
         try:
             plan=json.loads(self.editor.toPlainText())
-            if not isinstance(plan,dict) or set(plan)!={"operation","params","fields"}:
-                raise ValueError("Use operation, params and fields.")
+            if not isinstance(plan,dict) or set(plan)-{"alternatives"}!={"operation","params","fields"}:
+                raise ValueError("Use operation, params, fields and optional alternatives.")
             key=self.bridge.session.approve(**plan,count=self.uses.value(),cancel=self.cancel.isChecked(),
                                             resume=self.resume.isChecked(),vary=self.vary.isChecked())
             self.info.setText("Approved "+key[:12]+" for this session.")
@@ -332,7 +352,7 @@ class ResearchPanel(QDialog):
             for key,p in s.pending.items():
                 self.requests.addItem(p["operation"]+" · "+key[:10],key)
         self.window.mcp_indicator.setText(f"MCP active · {len(ids)} pending")
-        self.context.setText(f"{int(s.end-time.monotonic())} s left   ·   {len(s.plans)} grants")
+        self.context.setText(f"{int(s.end-time.monotonic())} s left   ·   {s.runs} left · {s.downloads >> 20} MiB")
         summary="\n".join(f"{item['action']}    {item['outcome']}    {item['id'][:12]}" for item in s.audit[-10:])
         if self.log.toPlainText()!=summary:
             self.log.setPlainText(summary)

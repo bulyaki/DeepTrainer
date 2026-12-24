@@ -245,3 +245,110 @@ def test_local_inventory(env, tmp_path):
     result = library.inventory(dict(root=str(tmp_path), verify=True), env.context)
     assert [(r["name"], r["status"]) for r in result["models"]] == [
         ("bad.safetensors", "invalid"), ("model.safetensors", "headers valid")]
+
+
+def test_selected_library_relaunch_switch_access_loss_and_override(env, tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from deeptrainer import library_preferences as prefs
+
+    monkeypatch.delenv("DEEPTRAINER_LIBRARY")
+    settings = tmp_path / "settings" / "location.json"
+    monkeypatch.setattr(prefs, "_settings", lambda: settings)
+    original = library._root()
+    folder = tmp_path / "Documents" / "DeepTrainer" / "models"
+    folder.mkdir(parents=True)
+    alternate = tmp_path / "another library"
+    alternate.mkdir()
+    try:
+        prefs.choose(folder)
+        p = library.plan(env.arguments, env.context)
+        downloaded = library.download(dict(plan=p["plan"]), env.context)
+        saved = {f: f.read_bytes() for f in folder.rglob("*") if f.is_file()}
+        assert Path(downloaded["model"]).is_relative_to(folder)
+        assert not original.exists()
+        if sys.platform == "darwin":
+            assert json.loads(settings.read_bytes())["bookmark"]
+        # Resolve in an independent worker process with no inherited URL object.
+        subprocess.run([sys.executable, "-c", """
+from pathlib import Path
+import sys
+from deeptrainer import library_preferences as prefs
+prefs._settings = lambda: Path(sys.argv[1])
+prefs.activate_for_model(sys.argv[2])
+assert prefs.root() == Path(sys.argv[3])
+assert Path(sys.argv[2]).is_file()
+""", str(settings), downloaded["model"], str(folder)], check=True)
+        prefs.choose(alternate)
+        assert library.inventory({}, env.context)["models"] == []
+        assert all(f.read_bytes() == data for f, data in saved.items())
+        prefs.choose(folder)
+        env.calls.clear()
+        assert library.download(dict(plan=p["plan"]), env.context)["cached"]
+        prefs._release()
+        folder.rename(tmp_path / "unmounted")
+        folder.mkdir()
+        with pytest.raises(PermissionError, match="choose the library folder"):
+            library.plan(env.arguments, env.context)
+        assert not env.calls and not list(folder.iterdir()) and not original.exists()
+        settings.write_text("null")
+        with pytest.raises(PermissionError):
+            library.inventory({}, env.context)
+        monkeypatch.setenv("DEEPTRAINER_LIBRARY", str(alternate))
+        assert library._root() == alternate
+        with pytest.raises(ValueError, match="DEEPTRAINER_LIBRARY"):
+            prefs.choose(folder)
+    finally:
+        prefs._release()
+
+
+def test_managed_revision_reaches_inference_and_export_and_rejects_changes(env, tmp_path):
+    from deeptrainer import inference, split
+
+    ctx = env.context
+    ctx.work = tmp_path / "run"
+    ctx.work.mkdir()
+    tiny = models.write_tiny(tmp_path / "tiny")
+    env.contents.clear()
+    env.contents.update({p.name: p.read_bytes() for p in tiny.iterdir()})
+    env.contents["modeling_custom.py"] = b"raise RuntimeError('never import repository code')"
+    plan = library.plan(env.arguments, ctx)
+    got = library.download(dict(plan=plan["plan"]), ctx)
+    assert not (Path(got["path"]) / "modeling_custom.py").exists()
+    info = models.inspect_model(got["model"])
+    assert info["hub"]["revision"] == _REVISION
+    assert info["hub"]["plan"] == plan["plan"]
+    assert info["provenance"] == dict(source="org/model", revision=_REVISION, licence="apache-2.0")
+    params = dict(model=got["model"], revision=info["revision"])
+    result = inference.infer(dict(params, ids=[1, 3, 7]), ctx)
+    report = split.split_model(dict(params, profile=False, export=True), ctx)
+    manifest = json.loads((ctx.work / report["manifest"]).read_bytes())
+    assert result["spec"]["hub"] == report["hub"] == manifest["hub"] == info["hub"]
+    path = next(Path(got["path"]).glob("*.safetensors"))
+    data = path.read_bytes()
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        models.inspect_model(got["model"])
+
+
+def test_hub_architecture_filter_unknown_and_unsupported_metadata(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    from deeptrainer import hub
+
+    def metadata(path, check):
+        query = parse_qs(urlsplit(path).query)
+        assert query["filter"] == ["safetensors", "gpt_neox", "license:mit"]
+        assert "config" in query["expand"]
+        row = dict(id="org/model", sha=_REVISION, tags=["safetensors"])
+        return [row, dict(row, config={"model_type": "unmapped"}, gated="manual"),
+                dict(row, config={"architectures": ["GPTNeoXForCausalLM"]}, gated=False,
+                     safetensors={"total": 1500})]
+    monkeypatch.setattr(hub, "_get", metadata)
+    unknown, unsupported, candidate = hub.search(architecture="gpt_neox", format="safetensors",
+                                                license="mit")["models"]
+    assert unknown["compatibility"]["distributed"] == "unknown"
+    assert unknown["access"] == "Access unknown"
+    assert unsupported["compatibility"]["distributed"] == "unsupported"
+    assert "Gated" in unsupported["access"]
+    assert "candidate" in candidate["compatibility"]["distributed"]
+    assert candidate["compatibility"]["fp32_weight_bytes"] == 6000

@@ -129,6 +129,13 @@ class SplitWindow(QDialog):
         self.profile.toggled.connect(self.sweep.setEnabled)
         self.sweep.toggled.connect(self.invalidate)
         left.addWidget(self.sweep)
+        self.compare_ids = QLineEdit()
+        self.compare_ids.setAccessibleName("Token IDs for local and split comparison on export")
+        self.compare_ids.setPlaceholderText("Optional IDs to verify on export, e.g. 1 3 7")
+        self.compare_ids.setToolTip("Compare every exported logit with the original model. "
+                                    "Leave blank if the full model does not fit locally.")
+        self.compare_ids.textChanged.connect(self.invalidate)
+        left.addWidget(self.compare_ids)
         self.help = caption(left,"",MUTED,12,False,True)
         self.train,self.test = QPlainTextEdit(),QPlainTextEdit()
         for name,field in (("CALIBRATION",self.train),("HELD-OUT CHECKS",self.test)):
@@ -189,7 +196,14 @@ class SplitWindow(QDialog):
         self.job_id = None
         self.source = info
         cfg = info.get("config",{})
-        ready = bool(info.get("capabilities",{}).get("run") and cfg.get("layers",0)>=2)
+        capabilities = info.get("capabilities",{})
+        ready = capabilities.get("partition", capabilities.get("run", False) and cfg.get("layers",0)>=2)
+        routing = capabilities.get("hooks", False)
+        self.profile.setEnabled(routing)
+        self.profile.setChecked(routing)
+        self.opts["overlap"].setEnabled(routing)
+        self.opts["max_tv"].setEnabled(routing)
+        self.compare_ids.clear()
         self.opts["nodes"].setMaximum(min(8,max(2,cfg["layers"])) if ready else 2)
         self.opts["tokens"].setMaximum(min(128,cfg["max_positions"]) if ready else 128)
         text = info.get("capabilities",{}).get("text")
@@ -201,6 +215,8 @@ class SplitWindow(QDialog):
                           f"{size(info.get('parameters',0)*4)} FP32   /   {info.get('revision','')[:10]}")
         self.help.setText(("One text prompt per line." if text else "One sequence of token IDs per line.")+
                           " Use distinct examples. Disable measurements for a structure-only plan.")
+        if ready and not routing:
+            self.help.setText("Exact layer splits only. Enter token IDs above to check logits during export.")
         self.invalidate()
         self.controls.setEnabled(ready)
         if not ready:
@@ -232,6 +248,11 @@ class SplitWindow(QDialog):
         self.notes.setText("We group prompts by the model’s internal responses. Each group gets a smaller decoder. "
                            "Separate examples test whether its next-token predictions still agree with the full model.")
         self.hint.setText("Planning runs locally. Export writes weight files. Deployment is a separate action.")
+        if self.source and not self.source.get("capabilities",{}).get("hooks"):
+            self.title.setText("Exact layer pipeline")
+            self.reason.setText("Compare layer boundaries and estimate memory and link costs.")
+            self.description.clear()
+            self.notes.clear()
 
     def check_saved(self):
         if not self.saved or not self.controls.isEnabled():
@@ -252,6 +273,14 @@ class SplitWindow(QDialog):
             return
         params = {key:box.value() for key,box in self.opts.items()}
         params["max_tv"] /= 100
+        if export and self.compare_ids.text().strip():
+            try:
+                params["compare_ids"] = [int(x) for x in self.compare_ids.text().replace(",", " ").split()]
+                if not params["compare_ids"]:
+                    raise ValueError
+            except ValueError:
+                self.hint.setText("Enter space-separated integer IDs for the export comparison.")
+                return
         params.update(model=self.source.get("model",""),revision=self.source["revision"],
                       profile=self.profile.isChecked(),export=export,compact=compact,
                       sweep=self.sweep.isChecked() and self.profile.isChecked(),
@@ -340,6 +369,8 @@ class SplitWindow(QDialog):
                               "The exact result is used if the top choice changes or drift exceeds your limit.")
         elif self.manifest:
             self.hint.setText("Exact pipeline exported. Open Network inference to pair one client per stage.")
+        elif not any("routes" in c for c in r["candidates"]):
+            self.hint.setText("Export the pipeline to verify scores or deploy over the network.")
         else:
             self.hint.setText("Deploy the exact pipeline over the network. Select a qualifying routed row to export local decoders.")
 

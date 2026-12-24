@@ -409,7 +409,10 @@ class Window(QMainWindow):
         for op,(title,_) in TOOLS.items():
             action(research,title,None,lambda key=op:self.open_studio(key))
         research.addSeparator()
-        action(research,"Research environment…",None,self.research_environment)
+        from .store import store_profile
+        if not store_profile():
+            action(research,"Research environment…",None,self.research_environment)
+        action(research,"Plot a saved result…",None,lambda:self.safe(self.plot_result))
         action(research,"MCP access…",None,self.open_research)
         bar.addSeparator()
         action(file,"Open project…","Ctrl+O",lambda:self.choose(False),True)
@@ -421,7 +424,8 @@ class Window(QMainWindow):
         action(network,"Split model…","Ctrl+Shift+S",self.open_planner,True)
         action(network,"Network inference…","Ctrl+Shift+N",self.open_network,True)
         action(network,"Host on this computer…",None,self.open_client)
-        action(network,"Install or update client…",None,self.install_client)
+        if not store_profile():
+            action(network,"Install or update client…",None,self.install_client)
         bar.addSeparator()
         action(file,"Relink model…",None,lambda:self.browse_model(True))
         action(file,"Relink model folder…",None,lambda:self.browse_model(True,directory=True))
@@ -846,9 +850,11 @@ class Window(QMainWindow):
         bound = self.info and params.get("model") == self.info.get("model","")
         if bound and op in ("infer","debug","channel","tensor_slice","tensor_export","tensor_svd","explore","split_model","attribution","hypothesis_search","cloud","device_trace"):
             params.setdefault("revision",self.info["revision"])
-        if bound and op in ("infer","debug","channel","train","preview_training"):
-            cap = {"debug":"hooks","channel":"text","train":"train","preview_training":"train"}.get(op,"run")
-            if not self.info["capabilities"].get(cap):
+        if bound and op in ("infer","debug","channel","train","preview_training","split_model"):
+            cap = {"split_model":"partition","debug":"hooks","channel":"text","train":"train","preview_training":"train"}.get(op,"run")
+            flags = self.info["capabilities"]
+            legacy = cap=="partition" and flags.get("run") and self.info.get("config",{}).get("layers",0)>=2
+            if not flags.get(cap, legacy):
                 self.status.setText(f"Unsupported {op} for this model. "+" ".join(self.info["diagnostics"]))
                 return
         jid = self.safe(self.project.submit,op,params)
@@ -860,6 +866,25 @@ class Window(QMainWindow):
             self.status.setText(f"Queued   ·   {op}")
             self.progress.setRange(0,0)
         return jid
+
+    def plot_result(self):
+        from .figures import from_result, paths
+        records = [j for j in reversed(list(self.project.jobs.values())) if j["state"]=="succeeded"]
+        if not records:
+            raise ValueError("Complete a job first")
+        choices = [f"{j['created']}   {j['operation']}   {j['id']}" for j in records]
+        source,ok = QInputDialog.getItem(self,"Plot a saved result","Completed job",choices,0,False)
+        if not ok:
+            return
+        jid = records[choices.index(source)]["id"]
+        available = paths(self.project.result(jid))
+        if not available:
+            raise ValueError("No numeric series with 4–1024 rows. Open the job to inspect its native view.")
+        key,ok = QInputDialog.getItem(self,"Plot a saved result","Numeric series or matrix",list(available),0,False)
+        if ok:
+            field,path = available[key]
+            params = from_result(self.project,jid,field,path,{})
+            self.open_studio("cloud").configure(params)
 
     def selected(self, callback):
         row = self.jobs.currentRow()

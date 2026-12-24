@@ -124,3 +124,20 @@ def test_linked_cloud_reopen_filter_lasso_and_keyboard(tmp_path):
     assert not plot.grab().isNull()
     plot.close()
     plot.deleteLater()
+
+
+def test_tsne_annotations_and_input_space_agreement():
+    params=points(method="tsne",epochs=80,clusters=2,normalization="zscore",
+                  annotations=[dict(id=3,text="boundary")])
+    data=cloud(params,context())
+    layer=data["layers"][0]
+    assert layer["xyz"]==cloud(params,context())["layers"][0]["xyz"]
+    assert np.isfinite(layer["xyz"]).all() and np.std(layer["xyz"])>0
+    assert layer["effective_clusters"]==2
+    assert layer["mutual_information_nats"]==pytest.approx(-(2/3*np.log(2/3)+1/3*np.log(1/3)))
+    assert layer["vectors"]==params["matrix"]
+    assert layer["tsne"]["iterations"]==80
+    for patch in (dict(annotations=[dict(id=6,text="missing")]), dict(clusters=7),
+                  dict(matrix=[[1]]*6),dict(normalization="unsupported")):
+        with pytest.raises(ValueError):
+            cloud({**params,**patch},context())

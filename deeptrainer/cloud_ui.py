@@ -13,7 +13,7 @@ from .views import table
 
 _PALETTE = ["#58dec0","#ffbd6b","#8caeff","#f688aa","#a8df78","#c699f8","#73d4fe","#f18965"]
 _CAMERA = dict(yaw=-.48,pitch=.29,zoom=1.,pan=[0.,0.])
-_COLORS = {"group":"Group", "position":"Position", "recall":"Neighbor recall"}
+_COLORS = {"group":"Group", "cluster":"K-means", "position":"Position", "recall":"Neighbor recall"}
 
 
 def control_example():
@@ -108,6 +108,17 @@ class _Canvas(QWidget):
             a.setPen(Qt.PenStyle.NoPen)
             a.setBrush(c)
             a.drawEllipse(q,r,r)
+        for note in p.data.get("annotations",[]):
+            i = p.index[note["id"]]
+            if i in points:
+                q = points[i][0]
+                rect = a.fontMetrics().boundingRect(note["text"]).adjusted(-5,-3,5,3)
+                rect.moveBottomLeft((q+QPointF(7,-6)).toPoint())
+                rect.moveLeft(max(0,min(rect.x(),self.width()-rect.width())))
+                rect.moveTop(max(0,min(rect.y(),self.height()-rect.height())))
+                a.fillRect(rect,QColor("#142636"))
+                a.setPen(QColor("#ffe799"))
+                a.drawText(rect,Qt.AlignmentFlag.AlignCenter,note["text"])
         for i in {first,self.hover}:
             if i in points:
                 text = f"#{ids[i]}  {_label(p.data['labels'][i])}"
@@ -317,7 +328,7 @@ class Plot(QWidget):
                           depth=next(iter(self.depths)))
         self.canvas.hover = self.canvas.mode = None
         for key, items in (("depth",[(f"Depth {k}",k) for k in self.depths]),
-                           ("color",[(label,k) for k,label in _COLORS.items()]),
+                           ("color",[(label,k) for k,label in _COLORS.items() if k!="cluster" or data.get("clusters")]),
                            ("group",[("All groups","")]+[(k,k) for k in groups])):
             c = self.selectors[key]
             with QSignalBlocker(c):
@@ -328,6 +339,9 @@ class Plot(QWidget):
 
     def color(self,i):
         mode = self.state["color"]
+        if mode=="cluster":
+            index = self.layer["clusters"][i]
+            return QColor.fromHsvF((index*.61803399)%1.,.59,.97)
         if mode=="group":
             return self.colors[self.data["groups"][i]]
         f = self.layer["recall"][i] if mode=="recall" else self.data["ids"][i]/(self.data["source_count"]-1)
@@ -388,6 +402,8 @@ class Plot(QWidget):
             self.info.setText("Select a point or table row to see coordinates and original neighbors.")
         explained = self.layer["explained"]
         variance = f"   ·   {sum(explained):.1%} variance" if explained else ""
+        if "clusters" in self.layer:
+            variance += f"   ·   {self.layer['effective_clusters']} clusters   ·   MI {self.layer['mutual_information_nats']:.3g} nats"
         self.summary.setText(f"{d['name']}   /   {d['count']} × {d['dimensions']} → 3D   ·   "
                              f"Top-{d['neighbors']} recall {self.layer['preservation']:.1%}{variance}")
         self.canvas.update()
@@ -437,7 +453,7 @@ class Plot(QWidget):
             s.update(_CAMERA,filter="",group="")
         s.update({k:v for k,v in settings.items() if k in s})
         if (type(s["depth"]) is not int or s["depth"] not in self.depths or not isinstance(s["color"],str)
-                or s["color"] not in _COLORS or not isinstance(s["group"],str)
+                or s["color"] not in _COLORS or (s["color"]=="cluster" and not self.data.get("clusters")) or not isinstance(s["group"],str)
                 or not isinstance(s["filter"],str) or len(s["filter"])>128 or s["group"] and s["group"] not in self.colors
                 or not isinstance(s["select"],list) or any(type(i) is not int or i not in self.index for i in s["select"])
                 or len(set(s["select"]))!=len(s["select"])):

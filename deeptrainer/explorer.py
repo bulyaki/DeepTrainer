@@ -192,8 +192,11 @@ class Explorer(QScrollArea):
             with QSignalBlocker(box):
                 box.clear()
                 box.addItems(values)
-        for control in [self.run,self.prompt,self.stage,self.layer,self.head,*self.buttons.buttons()]:
+        for control in [self.stage,self.layer,self.head,self.buttons.button(0)]:
             control.setEnabled(ready)
+        self.hooks = ready and info["capabilities"].get("hooks", False)
+        for control in [self.run, self.prompt, *(self.buttons.button(i) for i in range(1,len(self.modes)))]:
+            control.setEnabled(self.hooks)
         self.select_stage(0)
         self.switch(0)
 
@@ -265,12 +268,13 @@ class Explorer(QScrollArea):
 
     def busy(self, active):
         self.prompt.setReadOnly(active)
-        self.run.setEnabled(not active and bool(self.scene.parts))
+        self.run.setEnabled(not active and self.hooks)
         self.turn_off.setEnabled(not active)
         self.sweep.setEnabled(not active)
         self.baseline.setEnabled(not active)
         self.run.setText("Measuring…" if active else "Analyze prompt")
-        self.notice("")
+        self.notice("Use Run → Predict with token IDs. Prompt analysis is unavailable for this architecture."
+                    if self.scene.parts and not self.hooks else "")
 
     def measured(self,job):
         result = job["result"]
@@ -352,7 +356,8 @@ class Explorer(QScrollArea):
         if visual:
             self.story.setText({
                 "tokens":f"Each token becomes a list of {cfg['width']:,} numbers. The layers below refine that list using the surrounding context.",
-                "attention":f"Each of the {cfg['heads']} heads mixes information from this token and earlier tokens. Open Attention to see the mix for one head.",
+                "attention":f"Each of the {cfg['heads']} heads mixes information from this token and earlier tokens."
+                            + (" Open Attention to see the mix for one head." if self.hooks else ""),
                 "hidden":f"Each position expands to {cfg['mlp_width']:,} features. The model filters them and folds them back into {cfg['width']:,} numbers.",
                 "logits":f"The final layer scores all {cfg['vocab']:,} possible next tokens. Softmax converts these scores to probabilities."
             }[p["kind"]])

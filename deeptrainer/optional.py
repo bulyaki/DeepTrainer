@@ -19,7 +19,8 @@ def applicable(op, params):
 
 
 def run(op, operation, params, ctx):
-    interpreter = os.getenv("DEEPTRAINER_RESEARCH_PYTHON")
+    from .store import store_profile
+    interpreter = None if store_profile() else os.getenv("DEEPTRAINER_RESEARCH_PYTHON")
     if not interpreter or not applicable(op, params):
         return operation(params, ctx)
     if not Path(interpreter).is_absolute() or not Path(interpreter).is_file():

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import ssl
 import sys
 import tempfile
@@ -18,6 +19,7 @@ from . import models, pipeline
 from .common import canonical, file_sha, guard
 from .inference import _checked_ids, forward
 from .native import core
+from .pairing import address
 
 WIRE_LIMIT = 128 << 20
 
@@ -66,8 +68,19 @@ def _identity(root):
     return tls,cert.fingerprint(hashes.SHA256()).hex(),value
 
 
+def reservation(cfg, tokens, size, final, last_only):
+    width = cfg["width"]
+    dims = (width,cfg["vocab"],cfg["mlp_width"],cfg["heads"],cfg["max_positions"])
+    rows,cols,need = core.relay_reservation(tokens,dims,size,final,last_only)
+    # Grouped attention can project into a wider space than the residual frame.
+    extra = max(0,cfg["heads"]*cfg.get("head_width",0)-width)
+    routing = 4*cfg["num_local_experts"] if cfg.get("family")=="mixtral" else 0
+    return rows,cols,need+4*tokens*(32*extra+routing)
+
+
 class ClientHost:
-    def __init__(self,root,memory,disk):
+    def __init__(self,root,memory,disk,*,external_engines=True):
+        self.external_engines = external_engines
         self.root = Path(root).absolute()
         self.tls,self.fingerprint,self.token = _identity(self.root)
         self.memory,self.disk = memory,disk
@@ -78,7 +91,9 @@ class ClientHost:
 
     def status(self):
         from .discovery import inventory
+        used = sum(f.stat().st_size for f in self.root.glob("*.safetensors"))
         return dict(machine=self.fingerprint[:16],memory=self.memory,active=self.active,
+                    disk=self.disk,cache_free=max(0,self.disk-used),
                     inventory=inventory(self.root),
                     requests=self.requests,last_ms=self.last_ms,busy=self.lock.locked())
 
@@ -116,8 +131,7 @@ class ClientHost:
         key = _digest(stage["sha256"])
         index,count = doc["index"],doc["count"]
         start,stop = stage["start"],stage["stop"]
-        real = cfg.get("family")=="pythia"
-        shapes = models._pythia_shapes(cfg) if real else models._tiny_shapes(cfg)
+        shapes = models.execution_shapes(cfg)
         meta = {k:dict(shape=v,dtype="F32") for k,v in shapes.items()}
         reason = models._mapping(cfg,meta)
         if reason:
@@ -150,6 +164,10 @@ class ClientHost:
             from . import moe
             return moe.dispatch(self,path,doc)
         if path=="/v1/engine":
+            if not self.external_engines:
+                raise ValueError("External engines are disabled on this client")
+            from .store import require_direct
+            require_direct("External inference engines")
             from . import engines
             return engines.dispatch(self,path,doc)
         active = self.active or {}
@@ -167,11 +185,10 @@ class ClientHost:
         ids = _checked_ids(doc["ids"],cfg["vocab"],"pipeline")
         n,w = len(ids),cfg["width"]
         final = stage["stop"]==cfg["layers"]
-        dims = (w,cfg["vocab"],cfg["mlp_width"],cfg["heads"],cfg["max_positions"])
         last_only = doc.get("last_only",False)
         if type(last_only) is not bool:
             raise ValueError("last_only must be a boolean")
-        rows,cols,need = core.relay_reservation(n,dims,stage["bytes"],final,last_only)
+        rows,cols,need = reservation(cfg,n,stage["bytes"],final,last_only)
         guard(need,self.memory)
         raw = doc["incoming"]
         incoming = None
@@ -210,6 +227,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def handle_request(self):
+        if self.server.stopped.is_set():
+            return
         host = self.server.host
         auth = self.headers.get("Authorization","")
         if not secrets.compare_digest(auth.encode("latin1"),("Bearer "+host.token).encode()):
@@ -242,6 +261,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 class Server(http.server.ThreadingHTTPServer):
     def server_close(self):
+        self.stopped.set()
         super().server_close()
         if "deeptrainer.engines" in sys.modules:
             from . import engines
@@ -249,8 +269,17 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self,host,bind,port):
         self.host = host
+        self.stopped = threading.Event()
         self.slots = threading.BoundedSemaphore(8)
-        super().__init__((str(ipaddress.IPv4Address(bind)),port),Handler)
+        ip = ipaddress.ip_address(bind)
+        if ip.version == 6:
+            self.address_family = socket.AF_INET6
+        super().__init__((str(ip),port),Handler)
+
+    def server_bind(self):
+        if self.address_family == socket.AF_INET6:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        super().server_bind()
 
     def process_request(self,sock,address):
         if not self.slots.acquire(False):
@@ -290,7 +319,7 @@ def main(argv):
             responder.start()
         (host.root/"fingerprint.txt").write_text(host.fingerprint,encoding="ascii")
         if sys.stdout:
-            print(f"https://{opt.bind}:{server.server_port}\nCertificate SHA256 {host.fingerprint}\n"
+            print(f"{address(opt.bind,server.server_port)}\nCertificate SHA256 {host.fingerprint}\n"
                   f"Pairing secret in {host.root/'pairing-token.txt'}",flush=True)
         try:
             server.serve_forever()

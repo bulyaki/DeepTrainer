@@ -2,8 +2,9 @@
 import json
 from uuid import uuid4
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QInputDialog, QLineEdit, QMenu, QPushButton
+from PySide6.QtWidgets import QComboBox, QInputDialog, QLineEdit, QMenu, QMessageBox, QPushButton
 from .common import canonical
+from .store import store_profile
 
 
 class SiteControls:
@@ -35,7 +36,8 @@ class SiteControls:
         line.addStretch()
         for name,key in [("Discover","discover"),("Inventory","inventory"),("Engines","engines"),
                          ("Benchmark & plan","placement"),("Experts","moe"),("Local API","api")]:
-            self.tools.append(button(line,name,lambda k=key:self.tool(k)))
+            if key != "engines" or not store_profile():
+                self.tools.append(button(line,name,lambda k=key:self.tool(k)))
         self.sites.setItemText(0,self.settings.value("sites/local/name","Local network"))
 
     def site_key(self,key):
@@ -88,25 +90,52 @@ class SiteControls:
             self._notice("Could not read the saved client addresses. Enter them again.",True)
         self._layout()
 
-    def discovered(self,url,pin):
+    def pair_invitation(self):
+        from .pairing import parse_invitation
+        text,ok = QInputDialog.getText(self,"Pair invitation","Paste a private invitation from the client",
+                                       QLineEdit.EchoMode.Password)
+        if not ok:
+            return
+        try:
+            entry = parse_invitation(text)
+            message = (f"Trust {entry['url']}?\n\nCertificate SHA-256\n{entry['fingerprint']}\n\n"
+                       "Check the address and fingerprint on the host. This computer may receive model weights.")
+            if QMessageBox.question(self,"Trust this client",message,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                return
+            # The confirmation may have outlived the invitation.
+            entry = parse_invitation(text)
+            self.discovered(entry["url"],entry["fingerprint"],entry["token"])
+        except ValueError as exc:
+            self._notice(str(exc),True)
+
+    def discovered(self,url,pin,token=""):
+        notice = ("Invitation accepted. Refresh to check the paired client." if token else
+                  "Verify the fingerprint on the client before entering its token.")
         for i in range(self.clients.rowCount()):
             field = self.clients.cellWidget(i,0)
             if field.text()==url:
                 if self.clients.cellWidget(i,1).text()!=pin:
                     self._notice("Certificate changed. Verify on the host before replacing that row.",True)
+                elif token:
+                    self.clients.cellWidget(i,2).setText(token)
+                    self._reset()
+                    self._notice(notice)
                 self.clients.selectRow(i)
                 return
         for i in range(self.clients.rowCount()):
             if not any(self.clients.cellWidget(i,j).text() for j in range(3)):
                 self.clients.cellWidget(i,0).setText(url)
                 self.clients.cellWidget(i,1).setText(pin)
+                self.clients.cellWidget(i,2).setText(token)
                 self._reset()
                 break
         else:
             if self.clients.rowCount()>=8:
                 return self._notice("Remove a computer before adding another.",True)
-            self.add_client(url,pin)
-        self._notice("Verify the fingerprint on the client before entering its token.")
+            self.add_client(url,pin,token)
+        self._notice(notice)
 
     def use_plan(self,endpoints,path):
         self.clients.setRowCount(0)

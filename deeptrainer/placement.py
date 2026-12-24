@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from . import fleet, models, pipeline
 from .common import digest
-from .inference import _checked_ids, forward
+from .inference import _checked_ids, forward, scratch_bytes
 from .native import core
 
 
@@ -65,8 +65,8 @@ def solve(sizes, profiles, width, vocab, tokens, steps=1, *, tied=0, scratch=0,
 
 def _problem(info, tokens, steps):
     cfg = info["config"]
-    if not info["capabilities"]["run"] or cfg.get("family") not in ("tiny", "pythia"):
-        raise ValueError("Select a supported TINY or Pythia checkpoint")
+    if not info["capabilities"]["run"]:
+        raise ValueError("Select a checkpoint with validated pipeline support")
     n = tokens + steps - 1
     if not 1 <= tokens <= n <= min(cfg["max_positions"],128):
         raise ValueError("Shorten the input or generation to fit the host context")
@@ -74,7 +74,7 @@ def _problem(info, tokens, steps):
              for group in pipeline._layers(info)]
     w, v = cfg["width"], cfg["vocab"]
     # Match the client forward allocation check at the longest uncached step.
-    scratch = 4*n*(32*w + 4*cfg["mlp_width"] + 4*n*cfg["heads"])
+    scratch = scratch_bytes(cfg,n,distributions=False) - 4*n*v
     return dict(sizes=sizes, tied=sum(sizes)-info["parameters"]*4,
                 width=w, vocab=v, tokens=tokens, steps=steps,
                 scratch=scratch+32*n*w, final_scratch=scratch+4*n*v+32*v)
@@ -170,7 +170,7 @@ def measure(endpoints, manifest, model, ids, steps=3, repeats=3, reserve=0,
     info = models.import_model(dict(model=model), ctx)
     cfg = info["config"]
     if not info["capabilities"]["run"]:
-        raise ValueError("Select a mapped TINY or Pythia model")
+        raise ValueError("Select a model with validated pipeline support")
     ids = _checked_ids(ids,cfg["vocab"],"benchmark")
     problem = _problem(info, len(ids), steps)
     states = fleet.status(endpoints)
@@ -222,10 +222,9 @@ def measure(endpoints, manifest, model, ids, steps=3, repeats=3, reserve=0,
         if not rate:
             if not link.get("gflops"):
                 raise ValueError("No CPU calibration available. Deploy the pipeline first.")
-            # Multiply-add count for the four attention and two MLP projections.
-            rate = 2*cfg["width"]*(4*cfg["width"]+2*cfg["mlp_width"])/(link["gflops"]*1e6)
+            rate = models.projection_flops(cfg)/(link["gflops"]*1e6)
             label = "GEMM estimate"
-        profiles.append(dict(machine=row["machine"],memory=row["memory"],reserve=reserve,
+        profiles.append(dict(machine=row["machine"],memory=fleet.capacity(row),reserve=reserve,
                              latency_ms=link["latency_ms"],mbps=link["mbps"],
                              ms_per_layer_token=rate,calibration=label,gflops=link.get("gflops")))
     progress("Ranking feasible host orders and boundaries…")
@@ -240,7 +239,7 @@ def measure(endpoints, manifest, model, ids, steps=3, repeats=3, reserve=0,
             estimate += s["ms"] + s["link_ms"]
         active["estimate_ms"] = estimate
     if not candidates:
-        notes.append("No layout fits. Increase serving memory, lower the reserve or shorten the workload.")
+        notes.append("No layout fits. Check free cache space, available RAM and serving limits, or shorten the workload.")
     return dict(schema="DEEPTRAINER.placement/1", created=datetime.now(timezone.utc).isoformat(),
                 engine="DeepTrainer CPU FP32", revision=info["revision"], workload=digest(ids),
                 input_tokens=len(ids), output_tokens=steps, repeats=repeats,
@@ -261,7 +260,7 @@ def publish(directory, model, endpoints, report, index=0, check=lambda:None):
     for n,(i, state, stage) in enumerate(zip(choice["order"],fleet.status(selected),plan["stages"])):
         p = report["profiles"][i]
         scratch = problem["final_scratch" if n == len(selected)-1 else "scratch"]
-        if state.get("machine") != p["machine"] or state["memory"] < stage["bytes"]+scratch+p["reserve"]:
-            raise ValueError("Client identity or memory no longer matches. Measure again.")
+        if state.get("machine") != p["machine"] or fleet.capacity(state) < stage["bytes"]+scratch+p["reserve"]:
+            raise ValueError("Client identity or capacity no longer matches. Measure again.")
     output = ctx.work/pipeline.export(info,plan,ctx)
     return selected, str(output)

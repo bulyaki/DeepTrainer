@@ -156,15 +156,17 @@ def build_inventory(folder, public, crates):
     return manifest
 
 
-def spec_text(folder, identity, runtime):
+def spec_text(folder, identity, runtime, *, store=False, icon=None):
     """Use PyInstaller's standard PySide and torch hooks plus the worker modules."""
     hidden = ["deeptrainer." + path.stem for path in (ROOT / "deeptrainer").glob("*.py") if path.stem != "__init__"]
     hidden.append("_deeptrainer_native")
     data = [(str(VECTORS), "requirements"), (str(folder), "release")]
-    data.append((str(VECTORS), "addons/requirements"))
-    for name in ("__init__", "native", "common", "worker", "models", "real", "inference",
-                 "optional", "frameworks", "interpret_lab", "studies"):
-        data.append((str(ROOT/"deeptrainer"/(name+".py")), "addons/deeptrainer"))
+    if not store:
+        data.append((str(VECTORS), "addons/requirements"))
+        for name in ("__init__", "native", "common", "worker", "models", "real", "inference",
+                     "optional", "frameworks", "interpret_lab", "studies", "library",
+                     "library_preferences", "store", "hub", "rotary"):
+            data.append((str(ROOT/"deeptrainer"/(name+".py")), "addons/deeptrainer"))
     return f"""
 from pathlib import Path
 from PyInstaller.utils.hooks import copy_metadata
@@ -181,7 +183,7 @@ if missing:
     raise RuntimeError(f"Missing worker modules: {{missing}}")
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], name="DeepTrainer", exclude_binaries=True, strip=False,
-          upx=False, console=False, target_arch={"'arm64'" if MAC else "None"},
+          upx=False, console=False, icon={str(icon) if icon else None!r}, target_arch={"'arm64'" if MAC else "None"},
           codesign_identity={identity if MAC else None!r})
 bundle = COLLECT(exe, a.binaries, a.datas, name="DeepTrainer", strip=False, upx=False)
 """ + (f"""

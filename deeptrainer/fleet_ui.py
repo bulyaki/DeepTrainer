@@ -52,6 +52,8 @@ def _work(events, cancel, action, endpoints, path, deployment, ids, count):
                       else fleet.stop(endpoints, deployment))
             if result["deployment"] != deployment:
                 raise ValueError("Deployment changed. Check the active stages on each client.")
+            if action=="deploy" and "upload_bytes" in result:
+                events.put(("transfer",result["upload_bytes"]))
             events.put(("status", result["machines"]))
         elif action in ("infer","trace"):
             codec = None
@@ -159,8 +161,8 @@ class FleetWindow(SiteControls,QDialog):
         self.recovery.toggled.connect(self._arm)
         top.insertWidget(top.indexOf(self.monitor),self.recovery)
         info = label(outer, "On each computer, open Network → Host on this computer and start the client. "
-                     "Copy its HTTPS address, certificate fingerprint and private token "
-                     "into the corresponding row. Tokens stay in memory for this session.")
+                     "Pair its private invitation or enter the HTTPS address, verified fingerprint and token. "
+                     "Tokens stay in memory for this session.")
         info.setWordWrap(True)
         file_row = line()
         label(file_row,"Pipeline")
@@ -174,6 +176,8 @@ class FleetWindow(SiteControls,QDialog):
         edit = line()
         self.description = label(edit,"One row per computer, in the order inference visits them.", TEAL)
         edit.addStretch()
+        self.pair = button(edit,"Pair invitation…",self.pair_invitation)
+        self.tools.append(self.pair)
         self.add = button(edit,"Add computer",self.add_client)
         self.remove = button(edit,"Remove selected",self.remove_client)
         self.save = button(edit,"Save addresses",self.save_profiles)
@@ -376,6 +380,7 @@ class FleetWindow(SiteControls,QDialog):
 
     def _reset(self):
         self._unbind()
+        self.deploy.setText("Deploy stages")
         self.monitor.setChecked(False)
         self.status_table.clearContents()
         self.health.setText("Monitoring off")
@@ -391,6 +396,8 @@ class FleetWindow(SiteControls,QDialog):
             entry = dict(url=url,fingerprint=pin,token="unsaved" if profiles else token)
             try:
                 fleet.validate_endpoint(entry)
+                if not pin:
+                    raise ValueError("Use HTTPS and verify the full certificate fingerprint")
             except ValueError as exc:
                 raise ValueError(f"Computer {i+1} · {exc}") from exc
             if profiles:
@@ -470,6 +477,7 @@ class FleetWindow(SiteControls,QDialog):
             self.monitor.setChecked(False)
             self._notice(str(exc),True)
             return
+        self.transferred = 0
         self._needs_recovery = False
         self.action = action
         self.automatic = automatic
@@ -522,6 +530,8 @@ class FleetWindow(SiteControls,QDialog):
                 return
             if kind=="progress":
                 self._notice(value)
+            elif kind=="transfer":
+                self.transferred = sum(value)
             elif kind=="status":
                 self._status(value)
                 if self.recovery.isChecked() and self.action=="refresh" and all("error" not in r and not r.get("busy") for r in value):
@@ -545,22 +555,28 @@ class FleetWindow(SiteControls,QDialog):
                 for stage in stages:
                     for j,key in enumerate(("ms","elapsed_ms"),6):
                         self.status_table.setItem(stage["index"],j,QTableWidgetItem(f"{stage[key]:.2f} ms"))
-                    self.status_table.setItem(stage["index"],8,QTableWidgetItem(_size(stage["output_base64_bytes"])))
+                    transfer = QTableWidgetItem(_size(stage["output_base64_bytes"]))
+                    transfer.setToolTip(f"Activation input   {_size(stage.get('input_bytes',0))}\n"
+                                        f"Raw output   {_size(stage.get('output_bytes',0))}")
+                    self.status_table.setItem(stage["index"],8,transfer)
             else:
                 self.drain.stop()
                 self._lock(False)
                 if kind=="done" and self.action in ("deploy","recover"):
+                    self.deploy.setText("Deploy stages")
                     self.bound = (self.deployment,self._endpoints())
                     self.recovery.setEnabled(True)
                     self.retries = 0
                     if self.action=="recover":
                         self._notice("Recovered the idle stages. All computers are serving.")
                 if kind=="error":
+                    if self.action=="deploy":
+                        self.deploy.setText("Retry deployment")
                     self._notice(value,True)
                     self.health.setText("Refresh to verify status")
                 elif not self.automatic:
                     self._notice({"refresh":"Client check complete. See each row for details.",
-                        "deploy":"All stages are active. Enter token IDs to run inference.",
+                        "deploy":f"All stages are active. Uploaded {_size(self.transferred)}. Enter token IDs to run inference.",
                         "unload":"Matching stages unloaded.",
                         "trace":"Trace cancelled." if self.cancel.is_set() else "Trace complete. Inspect each request in the replay.",
                         "infer":"Last token per stage. Round trip includes compute and transport. Sent back counts the encoded output without headers."}[value])

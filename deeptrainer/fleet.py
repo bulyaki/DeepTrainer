@@ -35,7 +35,15 @@ def _address(endpoint):
     if (not isinstance(url, str) or not url.isascii() or not url.isprintable() or " " in url
             or not host or not port or addr.scheme not in ("https","http")
             or addr.username is not None or addr.path not in ("","/") or addr.query or addr.fragment
-            or not re.fullmatch(r"[A-Za-z0-9.:-]+",host)):
+            or "?" in url or "#" in url
+            or not re.fullmatch(r"[A-Za-z0-9.:-]+(?:%[A-Za-z0-9_.-]{1,32})?",host)):
+        raise ValueError("Use a direct https://host:port address without credentials or paths")
+    if ":" in host:
+        literal = ipaddress.IPv6Address(host)
+        if (not re.fullmatch(r"\[[^\]]+\]:[0-9]+",addr.netloc) or literal.is_unspecified
+                or literal.is_multicast or bool(literal.scope_id) != literal.is_link_local):
+            raise ValueError("Use a bracketed IPv6 address and a local interface for link-local addresses")
+    elif not re.fullmatch(r"[A-Za-z0-9.-]+:[0-9]+",addr.netloc):
         raise ValueError("Use a direct https://host:port address without credentials or paths")
     if addr.scheme == "http":
         try:
@@ -56,7 +64,17 @@ def validate_endpoint(endpoint):
     _address(endpoint)
 
 
-def _request(endpoint, method, path, *, data=None, upload=None, limit=1<<20):
+def _chunks(stream, size, notify):
+    sent, last = 0, perf_counter()
+    while chunk := stream.read(256*1024):
+        yield chunk
+        sent += len(chunk)
+        if sent == size or perf_counter()-last >= .25:
+            notify(sent,size)
+            last = perf_counter()
+
+
+def _request(endpoint, method, path, *, data=None, upload=None, limit=1<<20, on_transfer=None):
     host,port,pin = _address(endpoint)
     timeout = 5 if method=="GET" else (300 if upload else 120)
     if pin:
@@ -77,8 +95,9 @@ def _request(endpoint, method, path, *, data=None, upload=None, limit=1<<20):
         headers = {"Authorization":"Bearer "+endpoint["token"],"Connection":"close"}
         body = None
         if upload:
-            body = upload
-            headers["Content-Length"] = str(os.fstat(upload.fileno()).st_size)
+            size = os.fstat(upload.fileno()).st_size
+            body = _chunks(upload,size,on_transfer) if on_transfer else upload
+            headers["Content-Length"] = str(size)
             headers["Content-Type"] = "application/octet-stream"
             conn.blocksize = 256*1024
         elif data is not None:
@@ -117,6 +136,11 @@ def _status(endpoint):
         reply = _request(endpoint,"GET","/v1/status")
         state = {k:reply.get(k) for k in ("machine","memory","requests","last_ms","active")}
         state["busy"] = reply.get("busy",False)
+        if "disk" in reply or "cache_free" in reply:
+            if (type(reply.get("disk")) is not int or type(reply.get("cache_free")) is not int
+                    or not 0 <= reply["cache_free"] <= reply["disk"] < 2**63):
+                raise ValueError("Invalid client cache limits")
+            state.update(disk=reply["disk"],cache_free=reply["cache_free"])
         if "inventory" in reply:
             from .discovery import validate_inventory
             state["inventory"] = validate_inventory(reply["inventory"])
@@ -152,6 +176,17 @@ def status(endpoints):
         return list(pool.map(_status,endpoints))
 
 
+def memory_limit(state):
+    available = state.get("inventory",{}).get("ram_available")
+    return state["memory"] if available is None else min(state["memory"], available)
+
+
+def capacity(state):
+    """Conservative solver ceiling for a fresh stage on this specific peer."""
+    limits = (memory_limit(state), state.get("cache_free"), state.get("inventory",{}).get("disk_free"))
+    return min(size for size in limits if size is not None)
+
+
 def _manifest(path,count):
     path = Path(path).resolve(strict=True)
     with path.open("rb") as stream:
@@ -165,7 +200,7 @@ def _manifest(path,count):
     cfg = doc.get("config")
     if not isinstance(stages,list) or not 1<=count<=8 or len(stages)!=count:
         raise ValueError("Pair one distinct client per pipeline stage, in stage order")
-    if (not isinstance(cfg,dict) or cfg.get("family") not in ("tiny","pythia")
+    if (not isinstance(cfg,dict) or cfg.get("family") not in ("tiny","pythia","llama","qwen2","mistral","gemma","mixtral")
             or not all(type(cfg.get(k)) is int and 0<cfg[k]<=2**31 for k in ("width","vocab","layers","max_positions"))
             or cfg["layers"]>4096
             or not isinstance(doc.get("revision"),str) or not _HEX.fullmatch(doc["revision"])):
@@ -199,13 +234,23 @@ def _check(endpoints,doc,deployment=None):
             if (not core.relay_matches(i,active.get("index"),active.get("deployment")==deployment)
                     or any(active.get(k)!=v for k,v in expected.items())):
                 raise ValueError(f"Client {i+1} is not running this stage. Deploy the matching pipeline.")
-        elif state["memory"]<part["bytes"]:
-            raise ValueError(f"Client {i+1} has insufficient memory for this stage")
+        elif state["busy"]:
+            raise ValueError(f"Client {i+1} is busy. Retry when it is idle.")
     return states
 
 
 def _verified_files(root,doc,stack,progress):
     """Check every header and digest before the first upload. Keep those same files open."""
+    from .pipeline import _layers
+    cfg = dict(doc["config"])
+    shapes = models.execution_shapes(cfg)
+    meta = {k:dict(shape=v,dtype="F32") for k,v in shapes.items()}
+    reason = models._mapping(cfg,meta)
+    if reason:
+        raise ValueError(reason)
+    if cfg != doc["config"]:
+        raise ValueError("Inconsistent model configuration in pipeline manifest")
+    groups = _layers(dict(tensors=meta,config=cfg))
     files = []
     for i,stage in enumerate(doc["stages"]):
         if progress:
@@ -216,8 +261,9 @@ def _verified_files(root,doc,stack,progress):
             stream = stack.enter_context(file.open("rb"))
             signature = file_signature(os.fstat(stream.fileno()))
             catalog = models._header(stream,name,signature[2],32<<20)
-            if (sum(t["bytes"] for t in catalog.values())!=stage["bytes"] or
-                    any(t["dtype"]!="F32" for t in catalog.values())):
+            expected = {k for group in groups[stage["start"]:stage["stop"]] for k in group}
+            if (set(catalog) != expected or sum(t["bytes"] for t in catalog.values())!=stage["bytes"] or
+                    any(t["dtype"]!="F32" or t["shape"]!=shapes[k] for k,t in catalog.items())):
                 raise ValueError("Wrong tensor sizes or precision")
             stream.seek(0)
             if hashlib.file_digest(stream,"sha256").hexdigest()!=stage["sha256"]:
@@ -227,6 +273,29 @@ def _verified_files(root,doc,stack,progress):
         except (ValueError,OSError) as exc:
             raise ValueError(f"Stage {i+1}: {exc}") from None
     return files
+
+
+def _preflight(endpoints, states, doc, files, skipped):
+    from .host import reservation
+    tokens = doc.get("tokens",1)
+    if type(tokens) is not int or tokens < 1:
+        raise ValueError("Invalid planned token count")
+    for i,state in enumerate(states):
+        if i in skipped:
+            continue
+        stage = doc["stages"][i]
+        _,_,need = reservation(doc["config"],tokens,stage["bytes"],i==len(states)-1,True)
+        if need > memory_limit(state):
+            raise ValueError(f"Client {i+1} has insufficient memory for this stage and its working space")
+        size = files[i][1][2]
+        free = state.get("inventory",{}).get("disk_free")
+        if free is not None and size > free:
+            raise ValueError(f"Client {i+1} has insufficient free disk space for upload")
+        if state.get("cache_free",size) < size:
+            # Replacing the same cached file does not consume a second cache slot.
+            reply = _request(endpoints[i],"POST","/v1/probe",data=dict(cached=stage["sha256"]))
+            if reply.get("cached_bytes") != size:
+                raise ValueError(f"Client {i+1} has insufficient stage cache space")
 
 
 def deploy(endpoints,manifest_path,progress=None,*,recover=None):
@@ -240,21 +309,26 @@ def deploy(endpoints,manifest_path,progress=None,*,recover=None):
             active = state["active"]
             if active:
                 if (not core.relay_matches(i,active["index"],active["deployment"]==deployment)
-                        or active["sha256"]!=doc["stages"][i]["sha256"]):
+                        or active["revision"]!=doc["revision"]
+                        or any(active[k]!=doc["stages"][i][k] for k in ("sha256","start","stop","bytes"))):
                     raise ValueError("Another deployment is active. Automatic recovery stopped.")
                 skipped.add(i)
     with ExitStack() as stack:
         files = _verified_files(root,doc,stack,progress)
+        _preflight(endpoints,states,doc,files,skipped)
         for i,(stream,signature) in enumerate(files):
             if i in skipped:
                 continue
             if progress:
-                progress(i,"Uploading stage")
+                progress(i,f"Uploading stage {i+1}/{len(files)} · {signature[2]:,} bytes")
             if file_signature(os.fstat(stream.fileno()))!=signature:
                 raise ValueError(f"Stage {i+1} changed during deployment")
             try:
                 expected = doc["stages"][i]["sha256"]
-                ack = _request(endpoints[i],"PUT","/v1/stages/"+expected,upload=stream)
+                def transferred(sent,total):
+                    progress(i,f"Stage {i+1}/{len(files)} · sent {sent:,} of {total:,} bytes")
+                ack = _request(endpoints[i],"PUT","/v1/stages/"+expected,upload=stream,
+                               on_transfer=transferred if progress else None)
                 if ack.get("sha256")!=expected:
                     raise ValueError("Incorrect stage checksum acknowledged")
             except ValueError as exc:
@@ -298,7 +372,7 @@ def infer(endpoints,manifest_path,ids,progress=None,*,last_only=False,on_stage=N
         final = i==len(endpoints)-1
         rows,cols,size,encoded = frames[i]
         if progress:
-            progress(i,"Running inference")
+            progress(i,f"Running stage {i+1}/{len(endpoints)} · {prior_size:,} activation bytes in · {size:,} bytes out")
         start = perf_counter()
         data = dict(deployment=deployment,index=i,ids=ids,incoming=incoming)
         if last_only and final:

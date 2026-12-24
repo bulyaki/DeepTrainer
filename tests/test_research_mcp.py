@@ -320,3 +320,78 @@ def test_model_lab_scoped_graph_and_figures(panel):
     assert values[split,"pipeline.max_tv"] < 1e-5
     assert values[trial,"feature4.effect"] > 1
     assert values[split,"feature4.effect"] is None
+
+
+def test_role_budget_sweep_and_reproducible_figure(panel):
+    panel.stop()
+    panel.role.setCurrentText("Observer")
+    panel.start()
+    observer=panel.bridge.session
+    assert "infer" not in observer.catalog()
+    with pytest.raises(PermissionError):
+        observer.call("propose",dict(operation="infer",params={}))
+    panel.stop()
+    panel.role.setCurrentText("Researcher")
+    panel.runs.setValue(3)
+    panel.memory.setValue(512)
+    panel.start()
+    s=panel.bridge.session
+    assert "fleet.deploy" not in s.catalog()
+    assert "infer" in s.catalog()
+    key=s.approve("infer",dict(ids=[1,3],max_new_tokens=5),["steps"],count=3,
+                  alternatives=[{"ids":[1,7]}])
+    for invalid in ({"ids":[True,7]}, {"model":"unknown"}, {"ids":[7]}):
+        with pytest.raises(PermissionError):
+            s.call("submit",dict(plan=key,variation=invalid))
+    assert s.call("permissions",{})["limits"]["runs"]==3
+    j=s.call("submit",dict(plan=key,variation={"ids":[1,7]}))["job"]
+    w=panel.window
+    wait(lambda:w.seen.get(j) in TERMINAL)
+    assert w.project.jobs[j]["memory"]==512<<20
+    assert w.project.jobs[j]["params"]["ids"]==[1,7]
+    assert s.call("status",dict(job=j))["state"]=="succeeded"
+    denied=s.approve("figure_from_result",dict(job="$job",field="generated"),["layers"])
+    with pytest.raises(PermissionError):
+        s.call("submit",dict(plan=denied,job=j))
+    opts=dict(job="$job",field="steps",path=["*","logits"],clusters=2,
+              annotations=[dict(id=1,text="Second prediction")])
+    chart=s.approve("figure_from_result",opts,["layers","provenance"])
+    f=s.call("submit",dict(plan=chart,job=j))["job"]
+    wait(lambda:w.seen.get(f) in TERMINAL)
+    data=w.project.result(f)
+    assert data["provenance"]["sha256"]==w.project.jobs[j]["sha256"]
+    assert data["layers"][0]["vectors"]==[r["logits"] for r in w.project.result(j)["steps"]]
+    assert data["annotations"]==opts["annotations"]
+    cfg=dict(job="$job",settings=dict(color="cluster",select=[1],rows=True),capture=True)
+    capture=s.approve("studio_view",cfg,["png","view"])
+    image=s.call("submit",dict(plan=capture,job=f))["job"]
+    assert base64.b64decode(s.call("read",dict(job=image,field="png",limit=65536))["value"]).startswith(b"\x89PNG")
+    assert s.call("read",dict(job=image,field="view"))["value"]["select"]==[1]
+    with pytest.raises(PermissionError):
+        s.call("submit",dict(plan=key))
+    assert s.call("permissions",{})["limits"]["runs"]==0
+    assert any(e["id"]==f for e in s.call("audit",{})["events"])
+    panel.stop()
+    with pytest.raises(PermissionError):
+        s.call("read",dict(job=f,field="layers"))
+
+
+def test_budget_download_cannot_be_increased_by_caller(panel, tmp_path, monkeypatch):
+    from deeptrainer.common import digest
+    monkeypatch.setenv("DEEPTRAINER_LIBRARY",str(tmp_path))
+    manifest=dict(schema="DEEPTRAINER.library/1",repo="test/model",revision="a"*40,
+                  files=[dict(bytes=2<<20)],bytes=2<<20)
+    key=digest(manifest)
+    (tmp_path/"plans").mkdir()
+    (tmp_path/"plans"/(key+".json")).write_text(json.dumps(manifest))
+    panel.stop()
+    panel.downloads.setValue(1)
+    panel.start()
+    s=panel.bridge.session
+    with pytest.raises(ValueError,match="budget"):
+        s.approve("library_download",{"plan":key})
+    with pytest.raises(ValueError):
+        s.approve("library_inventory",{"root":str(tmp_path)})
+    with pytest.raises(ValueError):
+        s.approve("fleet.infer",{},alternatives=[dict(endpoints=[])])
+    assert s.call("permissions",{})["limits"]["download_bytes"]==1<<20

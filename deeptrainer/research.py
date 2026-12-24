@@ -9,8 +9,11 @@ from .common import canonical, digest, guard, VERSION
 from .native import core
 from .research_controls import Services
 from .workspace import TERMINAL
+from . import research_policy as policy
 
 LOCAL = {
+    "figure_from_result": ("Project a granted vector or matrix. Use * once to select a column of records. Display with studio_view.",
+                           dict(job="$job",field="steps",path=["*","logits"],method="pca",clusters=0,annotations=[])),
     "lab_view": ("Render a completed Model Lab result. View and PNG can disclose the visible job data.",
                  dict(job="$job", settings={}, capture=False)),
     "studio_view": ("Inspect a research figure. See controls in catalog. Capture includes visible data and images.",
@@ -36,7 +39,8 @@ _TOOLS = {
     "catalog": ("Discover actions. Pass an operation to see its input example. Examples never confer permission.",(),("operation",)),
     "propose": ("Request local approval for exact parameters and result fields. Nothing runs until approved and submitted. Do not send credentials.",("operation","params"),("fields",)),
     "permissions": ("Inspect pending requests and host-approved plans, expiry, remaining uses and accessible results.",(),()),
-    "submit": ("Run an approved plan. Supply job for a $job binding. Only a grant with vary=true permits variation containing masked patch IDs, anchor or clusters.",("plan",),("job","variation")),
+    "submit": ("Run an approved plan. Supply job for a $job binding. Use one exact approved variation or, with vary=true, a JEPA patch variation.",("plan",),("job","variation")),
+    "audit": ("Page through this session’s decisions and job handles. No inputs or tokens.",(),("offset","limit")),
     "status": ("Read progress, state and pause identity for a granted job.",("job",),()),
     "read": ("Read an approved top-level field. Optional nested path uses array indices or object keys. Page arrays or strings with offset and limit.",("job","field"),("path","offset","limit")),
     "resume": ("Continue a live breakpoint using its current pause ID and an authorized mode.",("job","pause","mode"),()),
@@ -64,7 +68,7 @@ def _fields(values):
 
 
 class Session:
-    def __init__(self, window, seconds=900):
+    def __init__(self, window, seconds=900, *, role="Exact approvals", runs=1000, downloads=0, memory=None):
         from . import research_views, research_controls
         if type(seconds)!=int or not 1<=seconds<=86400:
             raise ValueError("Invalid lifetime")
@@ -72,6 +76,13 @@ class Session:
         self.project = window.project
         self.end = time.monotonic()+seconds
         self.limits = (self.project.manifest["memory"], self.project.manifest["disk"])
+        self.memory = self.limits[0] if memory is None else memory
+        if (role not in policy.ROLES or type(runs) is not int or not 1 <= runs <= 10000
+                or type(downloads) is not int or not 0 <= downloads <= 1 << 50
+                or type(self.memory) is not int or not 0 < self.memory <= self.limits[0]):
+            raise ValueError("Invalid session limits")
+        self.role, self.runs, self.downloads = role, runs, downloads
+        self._seals = {}
         self.plans, self.pending, self.jobs, self.audit = {}, {}, {}, []
         self.revoked = False
         self._ids = {}
@@ -100,6 +111,7 @@ class Session:
         self.executor.shutdown(wait=False)
         self.plans.clear()
         self._ids.clear()
+        self._seals.clear()
         self.pending.clear()
         self.jobs.clear()
 
@@ -107,7 +119,12 @@ class Session:
         hello = self.project.hello or {}
         worker = {op:dict(description="Project worker · "+group, example=hello["examples"].get(op,{}))
                   for op,group in hello.get("groups",{}).items()}
-        return {**worker, **self.views, **self.actions, **self.screen}
+        entries = {**worker, **self.views, **self.actions, **self.screen}
+        scope = policy.SCOPES.get(self.role, entries)
+        return {op:dict(item, output_examples=policy.OUTPUTS.get(op, []),
+                        variation_keys=list(policy.VARIATIONS.get(op, ())),
+                        execution="worker" if op in worker or op=="figure_from_result" else "service" if op in self.actions else "desktop")
+                for op,item in entries.items() if op in scope}
 
     def _record(self, name, outcome, ref=""):
         self.audit.append(dict(time=time.time(),action=name,outcome=outcome,id=ref))
@@ -116,15 +133,24 @@ class Session:
     def _plan(self, operation, params, fields):
         if operation not in self.catalog() or not isinstance(params,dict):
             raise ValueError("Unknown operation or invalid parameters")
+        if operation == "cloud" and "provenance" in params:
+            raise ValueError("Use figure_from_result to bind a project source")
+        if operation == "library_inventory" and params.get("root"):
+            raise ValueError("Only the managed library is available remotely")
         raw = canonical(params)
         guard(len(raw), 256<<10)
         return dict(operation=operation,params=json.loads(raw),fields=_fields(fields))
 
-    def approve(self, operation, params, fields=(), count=1, cancel=False, resume=False, vary=False):
+    def approve(self, operation, params, fields=(), count=1, cancel=False, resume=False, vary=False, alternatives=None):
         """Local operator only. No protocol handler can invoke this method."""
         if not self.active() or type(count)!=int or not 1<=count<=1000 or type(cancel)!=bool or type(resume)!=bool:
             raise ValueError("Inactive session or invalid grant")
         p = self._plan(operation,params,list(fields) if isinstance(fields,tuple) else fields)
+        alternatives = policy.validate_choices(operation, alternatives)
+        if alternatives and vary:
+            raise ValueError("Choose either exact alternatives or JEPA patch variations")
+        if operation == "library_download" and policy.download_cost(p["params"], self.memory) > self.downloads:
+            raise ValueError("Download exceeds the session budget")
         if type(vary)!=bool or (vary and operation!="jepa_analyze"):
             raise ValueError("Only JEPA analysis supports patch variations")
         if operation=="examine":
@@ -136,17 +162,23 @@ class Session:
             raise ValueError("Choose a specific result")
         key = self._id(p)
         self.pending.pop(key,None)
-        self.plans[key]=dict(**p,remaining=count,cancel=cancel,resume=resume,bind=dynamic,vary=vary)
+        self.plans[key]=dict(**p,remaining=count,cancel=cancel,resume=resume,bind=dynamic,vary=vary,alternatives=alternatives)
+        self._seals[key] = self._seal(self.plans[key])
         self._record(operation,"approved",key)
         return key
+
+    @staticmethod
+    def _seal(plan):
+        return digest({k:v for k,v in plan.items() if k != "remaining"})
 
     def _id(self, data):
         # Random handles avoid publishing an offline digest of private plan parameters.
         return self._ids.setdefault(digest(data),secrets.token_hex(16))
 
     def _public(self):
-        return dict(seconds=int(self.end-time.monotonic()),limits=dict(memory=self.limits[0],disk=self.limits[1]),
-                    plans={k:{n:p[n] for n in ("operation","fields","remaining","cancel","resume","bind","vary")}
+        return dict(seconds=int(self.end-time.monotonic()),role=self.role,
+                    limits=dict(memory=self.memory,disk=self.limits[1],runs=self.runs,download_bytes=self.downloads),
+                    plans={k:{n:p[n] for n in ("operation","fields","remaining","cancel","resume","bind","vary","alternatives")}
                            for k,p in self.plans.items()},pending=list(self.pending),
                     jobs={j:v["fields"] for j,v in self.jobs.items()})
 
@@ -233,6 +265,9 @@ class Session:
 
     def _submit(self,plan,job=None,variation=None):
         p = self.plans[plan]
+        if self.runs <= 0 or self._seals[plan] != self._seal(p):
+            raise PermissionError
+        exact = variation is not None and any(canonical(variation) == canonical(x) for x in p["alternatives"])
         # Recheck the immutable approval, including disclosure fields, before
         # applying permitted patch changes or binding a session-owned result.
         approved = self._ids.get(digest({k:p[k] for k in ("operation","params","fields")}),"")
@@ -242,7 +277,7 @@ class Session:
             source = (record.get("worker",False),record["operation"])
         remaining = core.grant_dispatch(self.active(),(plan,approved),
                                         (p["remaining"],p["bind"],p["vary"]),
-                                        p["operation"],source,variation)
+                                        p["operation"],source,None if exact else variation)
         op,params = p["operation"],dict(p["params"])
         if variation is not None:
             params.update(variation)
@@ -250,12 +285,28 @@ class Session:
             params["job"] = job
         if op in self.actions and self.background and not self.background.done():
             raise ValueError("Controller busy")
+        if op == "figure_from_result":
+            from .figures import from_result
+            parent,field = params.pop("job"),params.pop("field")
+            if not self.jobs[parent].get("worker") or field not in self.jobs[parent]["fields"]:
+                raise PermissionError
+            params = from_result(self.project,parent,field,params.pop("path",[]),params)
+        cost = policy.download_cost(params,self.memory) if op == "library_download" else 0
+        if cost > self.downloads:
+            raise PermissionError
+        if op == "host.start" and params.get("memory", 1 << 30) > self.memory:
+            raise PermissionError
         p["remaining"] = remaining
+        self.runs -= 1
+        self.downloads -= cost
         self._record(op,"dispatch",plan)
         jid = secrets.token_hex(16)
         rec = dict(fields=p["fields"],cancel=p["cancel"],resume=p["resume"],operation=op)
         if op=="examine":
             jid = params["job"]
+            rec.update(worker=True)
+        elif op == "figure_from_result":
+            jid = self.project.submit("cloud",params,parent=parent,memory_limit=self.memory)
             rec.update(worker=True)
         elif op in self.actions:
             self.background = self.executor.submit(self.services.run,op,params)
@@ -263,14 +314,15 @@ class Session:
         elif op in self.views or op in self.screen:
             rec.update(result=self._screen(op,params))
         else:
-            jid = self.project.submit(op,params)
+            jid = self.project.submit(op,params,memory_limit=self.memory)
             rec.update(worker=True)
+        rec["plan"] = plan
         self.jobs[jid] = rec
         return self._status(jid)
 
     def _status(self,jid):
         rec = self.jobs[jid]
-        out = dict(job=jid,operation=rec["operation"],fields=rec["fields"])
+        out = dict(job=jid,operation=rec["operation"],fields=rec["fields"],plan=rec["plan"],build=VERSION)
         if rec.get("worker"):
             job = self.project.jobs[jid]
             out.update(state=job["state"])
@@ -333,6 +385,11 @@ class Session:
                 if "operation" in args:
                     return catalog[args["operation"]]
                 return dict(operations=sorted(catalog),ready=bool(self.project.hello))
+            if name=="audit":
+                offset, limit = args.get("offset",0), args.get("limit",100)
+                if offset < 0 or not 1 <= limit <= 250:
+                    raise ValueError("Invalid audit page")
+                return dict(total=len(self.audit),events=self.audit[offset:offset+limit])
             if name=="permissions":
                 return self._public()
             if name=="propose":

@@ -169,6 +169,8 @@ def _switch(folder, doc, digest, previous):
 
 def install(manifest, expected_digest, destination, *, developer=False):
     """Stage the package beside its destination. Interrupted upgrades never replace the active tree."""
+    from .store import require_direct
+    require_direct("Standalone client management")
     manifest = Path(manifest).expanduser()
     digest = expected_digest.strip().lower()
     raw, doc = _manifest(manifest, digest, developer)
@@ -193,12 +195,16 @@ def install(manifest, expected_digest, destination, *, developer=False):
 
 def current(destination, *, developer=False):
     """Verify the selected installation before using its executable."""
+    from .store import require_direct
+    require_direct("Standalone client management")
     with _locked(destination) as (folder, active, previous):
         doc = _verified(folder, active, developer)
         return _result(folder, doc, active, previous)
 
 
 def rollback(destination, *, developer=False):
+    from .store import require_direct
+    require_direct("Standalone client management")
     with _locked(destination) as (folder, active, previous):
         if not previous:
             raise ValueError("No previous version is available")

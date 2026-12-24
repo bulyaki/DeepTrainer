@@ -114,6 +114,9 @@ def run_job(ctx, operation, params, name=None):
         ctx.check()
         ctx.work.mkdir(exist_ok=False)
         from .optional import run
+        if params.get("model"):
+            from .library_preferences import activate_for_model
+            activate_for_model(params["model"])
         result = run(name, operation, params, ctx)
         ctx.check()
         data = canonical(result)

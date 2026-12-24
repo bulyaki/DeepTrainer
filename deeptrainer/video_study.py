@@ -17,6 +17,9 @@ from .common import file_signature, guard
 
 def decoder():
     """Resolve an installed tool pair. Job parameters never select executables."""
+    from .store import store_profile
+    if store_profile():
+        return None
     directories = [os.environ.get("DEEPTRAINER_FFMPEG_DIR"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
     if found := shutil.which("ffmpeg"):
         directories.append(str(Path(found).resolve().parent))

@@ -1,6 +1,5 @@
 """Cancellable benchmark and deployment preview for paired CPU clients."""
 from multiprocessing import get_context
-from queue import Empty
 
 from PySide6.QtCore import Qt, Signal, QTimer, QRectF
 from PySide6.QtGui import QColor, QPainter
@@ -15,20 +14,22 @@ from .split_ui import size
 from .views import populate, table
 
 
-def _task(queue, cancel, action, args):
+def _task(pipe, action, args):
     def check():
-        if cancel.is_set():
+        if pipe.poll():
             raise InterruptedError("Stopped. No further requests will be sent.")
 
     try:
         if action == "measure":
-            result = placement.measure(*args, check=check, progress=lambda msg:queue.put(("status",msg)))
+            result = placement.measure(*args, check=check, progress=lambda msg:pipe.send(("status",msg)))
         else:
             _,result = placement.publish(*args,check=check)
         check()
-        queue.put((action,result))
+        pipe.send((action,result))
     except Exception as exc:
-        queue.put(("error",str(exc)[:500]))
+        pipe.send(("error",str(exc)[:500]))
+    finally:
+        pipe.close()
 
 
 def _number(x):
@@ -208,16 +209,23 @@ class PlacementDialog(QDialog):
 
     def _start(self,action,args):
         ctx = get_context("spawn")
-        self.queue = ctx.Queue()
-        self.cancel = ctx.Event()
-        self.job = ctx.Process(target=_task,args=(self.queue,self.cancel,action,args),daemon=True)
+        # App Sandbox permits an inherited pipe but denies the named semaphores
+        # used by multiprocessing.Queue and Event. Only the parent sends stop.
         try:
+            self.pipe, child = ctx.Pipe()
+        except OSError as exc:
+            self.status.setText(str(exc))
+            return
+        try:
+            self.job = ctx.Process(target=_task,args=(child,action,args),daemon=True)
             self.job.start()
         except (ValueError, OSError, RuntimeError) as exc:
             self.job = None
-            self.queue.close()
+            self.pipe.close()
             self.status.setText(str(exc))
             return
+        finally:
+            child.close()
         self.status.setText("Starting measurement…" if action=="measure" else "Validating and exporting weights…")
         self.stop.setEnabled(True)
         self.timer.start(60)
@@ -226,7 +234,12 @@ class PlacementDialog(QDialog):
 
     def _stop(self):
         if self.job:
-            self.cancel.set()
+            self.stop.setEnabled(False)
+            try:
+                self.pipe.send_bytes(b"stop")
+            except OSError:
+                # The worker may have already sent its terminal response.
+                pass
             self.status.setText("Stopping at the next request or model boundary…")
 
     def reject(self):
@@ -237,10 +250,10 @@ class PlacementDialog(QDialog):
 
     def _poll(self):
         try:
-            action,data = self.queue.get_nowait()
-        except Empty:
-            if self.job.is_alive():
+            if not self.pipe.poll():
                 return
+            action,data = self.pipe.recv()
+        except (EOFError, OSError):
             action,data = "error","Worker exited before publishing the result."
         if action=="status":
             self.status.setText(data)
@@ -248,7 +261,7 @@ class PlacementDialog(QDialog):
         self.timer.stop()
         self.job.join(.1)
         self.job = None
-        self.queue.close()
+        self.pipe.close()
         self.stop.setEnabled(False)
         for w in self.inputs+[self.choices]:
             w.setEnabled(True)

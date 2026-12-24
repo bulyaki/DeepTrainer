@@ -8,6 +8,7 @@ import time
 
 from .common import atomic_json, canonical, digest, file_sha, guard
 from .worker import Cancelled
+from . import rotary
 
 
 @dataclass
@@ -50,11 +51,17 @@ def forward(weights, ids, config, hook=None, *, cache=None, scope=None, stage=No
         raise ValueError("Invalid pipeline interval or missing incoming residual")
     if incoming is not None and incoming.shape != (*ids.shape, config["width"]):
         raise ValueError("Pipeline residual shape does not match token positions")
+    if config.get("family") in rotary.FAMILIES:
+        if hook is not None or cache is not None:
+            raise ValueError("Rotary decoder requires uncached inference without hooks")
+        return rotary.forward(weights, ids, config, start, stop, incoming)
     if config.get("family") == "pythia":
         if cache is not None:
             raise ValueError("Pythia cache unavailable. Choose uncached evaluation.")
         from .real import forward as real_forward
         return real_forward(weights, ids, config, hook, stage=stage, incoming=incoming)
+    if config.get("family", "tiny") != "tiny":
+        raise ValueError("Unsupported decoder architecture")
 
     before = getattr(hook, "before", None)
     def op(name, primary, compute):
@@ -129,9 +136,17 @@ DEFAULTS = {"model": "", "max_new_tokens": 0, "sample": False, "seed": 7,
             "cache": False, "crop": "error", "candidates": []}
 
 
+def validate_backend(opts):
+    if (opts.get("backend", "torch") != "torch" or opts.get("device", "cpu") != "cpu"
+            or opts.get("precision", "float32") not in ("float32", "torch.float32")
+            or opts.get("dtype", "float32") != "float32"):
+        raise ValueError("Unsupported inference backend. Select Torch CPU float32.")
+
+
 def validate(params):
     """Cheap host-side checks, repeated in the worker before model access."""
     opts = {**DEFAULTS, **params}
+    validate_backend(opts)
     for key in ("sample", "cache"):
         if not isinstance(opts[key], bool):
             raise ValueError(f"{key} must be boolean")
@@ -163,8 +178,8 @@ def _options(params, config):
     opts = validate(params)
     path, text = opts["model"], opts.get("text")
     vocab, limit = config["vocab"], config["max_positions"]
-    if opts["cache"] and config.get("family") == "pythia":
-        raise ValueError("Pythia cache unavailable. Choose uncached evaluation.")
+    if opts["cache"] and config.get("family", "tiny") != "tiny":
+        raise ValueError(f"{config['family'].capitalize()} cache unavailable. Choose uncached evaluation.")
     if opts["top_k"] > vocab:
         raise ValueError("top_k exceeds vocabulary")
     _checked_ids(opts["stop_ids"], vocab, "stop", empty=True)
@@ -265,9 +280,27 @@ def _load(opts, ctx):
     revision = meta["revision"]
     if opts.get("revision", revision) != revision:
         raise ValueError("Model revision mismatch. Relink the original checkpoint.")
-    guard(meta["bytes"], ctx.memory)
+    if not meta["capabilities"]["run"]:
+        raise ValueError(meta["diagnostics"][0])
+    config = meta["config"]
+    spec = _options(opts, config)
+    if "hub" in meta:
+        spec["hub"] = meta["hub"]
+    else:
+        spec.pop("hub", None)
+    length = len(spec["ids"]) + max([spec["max_new_tokens"]] + [len(x) - 1 for x in spec["candidate_ids"]])
+    guard(meta["parameters"]*4 + scratch_bytes(config, length, cache=spec["cache"]), ctx.memory)
     config, weights = load_model(path, expected_revision=revision, ctx=ctx)
-    return config, weights, revision
+    return config, weights, revision, spec
+
+
+def scratch_bytes(config, length, *, cache=False, distributions=True):
+    """Batch-one FP32 prefill including grouped expansion, logits and optional cache."""
+    width = max(config["width"], config["heads"] * config["head_width"])
+    routing = 4*config["num_local_experts"] if config.get("family") == "mixtral" else 0
+    return 4*length*((6 if distributions else 1)*config["vocab"] + 32*width +
+                     4*config["mlp_width"] + 4*length*config["heads"] + routing +
+                     (2*config["layers"]*width if cache else 0))
 
 
 def infer(params, ctx, *, recorder=None, hook=None):
@@ -278,18 +311,12 @@ def infer(params, ctx, *, recorder=None, hook=None):
         raise ValueError("Select a supported adapter for this format")
     opts = validate(params)
     ctx.check()
-    config, weights, revision = _load(opts, ctx)
-    spec = _options(opts, config)
+    config, weights, revision, spec = _load(opts, ctx)
     spec.update(revision=revision, backend=f"torch-{torch.__version__}", device="cpu",
                 precision=str(weights["tokens"].dtype if "tokens" in weights else
                               next(iter(weights.values())).dtype),
                 adapter=config.get("family", "tiny"))
     count, ids = spec["max_new_tokens"], spec["ids"].copy()
-    length = len(ids) + max([count] + [len(x) - 1 for x in spec["candidate_ids"]])
-    guard(sum(t.numel() * t.element_size() for t in weights.values()) +
-          4 * (length * (config["vocab"] * 6 + 32 * config["width"]) +
-               3 * config["heads"] * length**2 +
-               (2 * config["layers"] * config["width"] * length if spec["cache"] else 0)), ctx.memory)
     codec = None
     if spec["prompt"] is not None:
         from .real import tokenizer

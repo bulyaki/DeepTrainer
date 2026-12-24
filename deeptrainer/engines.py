@@ -199,6 +199,8 @@ class _Profile:
             self.revision = row["revision"]
 
     def _start(self):
+        from .store import require_direct
+        require_direct("Starting an external runtime")
         if self.process and self.process.poll() is None:
             return
         if file_signature(Path(self.executable).stat())!=self.signature:
@@ -324,6 +326,8 @@ def _registry(host):
 
 def approve(config,host=None):
     """Only called locally. Remote messages cannot create or modify an approval."""
+    from .store import require_direct
+    require_direct("External runtime profiles")
     profile = _Profile(config)
     with _registry_lock:
         entries = _registry(host)

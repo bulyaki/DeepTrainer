@@ -63,7 +63,54 @@ The desktop catalog includes two metadata operations that make outbound requests
 5. Call **status** until completion. **read** accepts job and field, with an optional nested path made of keys and zero-based indices. Strings and lists are paged. The default page length is 128 and maximum is 65,536. Concatenate the pages of a PNG field before decoding base64. Non-object service outputs use the field value. A response over 2 MiB needs a narrower selection.
 6. **cancel** and **resume** require their own permissions. Resuming needs the current pause ID and a valid mode such as step, operation, block, head, token or resume. Stopping a session revokes access and closes its own listeners. Closing the panel alone leaves the active indicator on. Already dispatched work or remote deployments can continue. Unload remote stages explicitly.
 
-The desktop exposes all registered project worker operations through this catalog, including model inspection, debugging, interventions, training, comparisons, circuits, experiments, reports and split planning. Additional operations cover camera and chart navigation, figure capture, local installation and rollback, approved engines, discovery, deployment, timing, expert studies, hardware economics, sites, gateway and client lifecycle. Trust decisions, grants, credential entry, arbitrary filesystem access and desktop process administration stay with the operator. The catalog is the definitive list. There is no general-purpose shell or unrestricted UI automation tool.
+With Exact approvals, the desktop exposes all registered project worker operations through this catalog, including model inspection, debugging, interventions, training, comparisons, circuits, experiments, reports and split planning. Additional operations cover camera and chart navigation, figure capture, local installation and rollback in direct builds, approved engines, discovery, deployment, timing, expert studies, hardware economics, sites, gateway and client lifecycle. Trust decisions, grants, credential entry, arbitrary filesystem access and desktop process administration stay with the operator. The catalog is the definitive list. There is no general-purpose shell or unrestricted UI automation tool.
+
+### Grant an experiment with a fixed budget
+
+**Exact approvals** offers the entire catalog available in the current edition. The other roles narrow the list before proposal or approval. Observer reviews existing results and figures. Analyst adds inspection and numerical work. Researcher adds local inference, studies and model acquisition. Experimenter adds training, interventions and split exports. Distributed researcher adds paired inference and deployment. No role grants permission by itself. Store editions exclude standalone installation and external Python environments.
+
+Set **Submissions**, **Worker MiB**, **Download MiB** and session lifetime before starting. Zero worker memory means the project's existing limit. The worker budget governs checked allocations and job artifacts, and is not an operating-system limit on process RSS. Downloads start disabled. A reviewed download reserves its entire manifest size, including cached files, on each dispatch. Metadata queries need their own approval. A dispatched request spends one use even if subsequent execution fails. Reads and status checks do not consume submission slots.
+
+For an example, start a Researcher session with four submissions and a 512 MiB worker limit. Paste this plan into the local editor and allow two uses.
+
+~~~json
+{
+  "operation": "infer",
+  "params": {"ids": [1, 3], "max_new_tokens": 5},
+  "fields": ["steps", "generated"],
+  "alternatives": [{"ids": [1, 7]}]
+}
+~~~
+
+The client submits the base plan and then the same plan with `"variation":{"ids":[1,7]}`. Each alternative is one complete set of overrides. The client cannot combine them. Only the local operator may add alternatives. Review their contents since a connected client can see them in **permissions**. The operation catalog lists permitted variation keys, expected execution location and example output names. Some results depend on the backend and have no default disclosure fields.
+
+For a plot of the second run, approve one use of the following plan. The client supplies the second run's job ID in **submit**. The wildcard takes one value from each record in a list.
+
+~~~json
+{
+  "operation": "figure_from_result",
+  "params": {
+    "job": "$job", "field": "steps", "path": ["*", "logits"],
+    "method": "pca", "clusters": 2,
+    "annotations": [{"id": 1, "text": "Second prediction"}]
+  },
+  "fields": ["layers", "method", "provenance", "annotations"]
+}
+~~~
+
+Only a granted field from a completed worker job can supply these rows. This example uses TINY, which records full logits at each prediction. For larger vocabularies choose an available numeric field. The saved cloud records the parent job, field, path and checksum. Inspect its coordinates and original vectors with **read**. The fourth submission can use this approved view with the figure job ID.
+
+~~~json
+{
+  "operation": "studio_view",
+  "params": {"job": "$job", "settings": {"color": "cluster", "select": [1], "rows": true}, "capture": true},
+  "fields": ["view", "png"]
+}
+~~~
+
+Use **audit** for paged session decisions and job handles. This history is in memory and retains the most recent 1,000 events. Project worker runs and their checked results remain available after revocation. Reopen a cloud from Workbench history or use **Research → Plot a saved result** to choose a different numeric series. The source data remain unchanged when you edit the projection. A scalar series is paired with its zero-based index.
+
+**Embedding cloud** supports PCA, UMAP and exact t-SNE. Choose 4–512 rows for t-SNE or up to 1,024 for the other projections. Compare neighbor recall across methods and seeds before interpreting nearby points. Optional k-means uses input vectors after the chosen normalization. Mutual information in nats measures association between those clusters and supplied group labels. One group gives zero. Neither spatial separation nor association establishes a causal mechanism.
 
 ### Example tool arguments
 
